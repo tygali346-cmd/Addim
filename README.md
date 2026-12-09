@@ -376,3 +376,7 @@ Bu layihə Azərbaycanda yaşayan bütün əlilliyi olan şəxslərə həsr olun
 
 </div>
 
+
+## Addım audit / international pilot
+
+This development branch describes an early-stage accessibility prototype, not a verified navigation or social-service system. Work here does not change the production site or production Firebase records. See the [inventory](AUDIT/01-inventory.md), [deployment checklist](docs/deployment.md), [data model](docs/data-model.md), and [proposal concept](PROPOSAL/concept-note.md). Use synthetic data for verification, and review current operator requirements before enabling sign-in, App Check enforcement or paid AI outside staging.
