@@ -16,3 +16,5 @@ Plan: preserve the existing map-first preview as the baseline, inventory the app
 - 2026-12-09 UTC — Keyboard settings smoke passed in both languages (skip link, focus inside the dialog, Escape and restored focus).
 
 - 2026-12-09 UTC — Hosted GitHub quality workflow run 48401726655 succeeded and Vercel reported its preview built. Vercel protected preview redirects to sign-in, so deployed application headers and identity flows remain unverified. Additional guest trust-page axe matrix 32/32 passed.
+
+- 2026-12-09 UTC — Recorded bilingual keyboard-only smoke checks for the four core guest modules, using an isolated 390 px viewport.
