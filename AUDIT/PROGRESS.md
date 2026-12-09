@@ -18,3 +18,5 @@ Plan: preserve the existing map-first preview as the baseline, inventory the app
 - 2026-12-09 UTC — Hosted GitHub quality workflow run 48401726655 succeeded and Vercel reported its preview built. Vercel protected preview redirects to sign-in, so deployed application headers and identity flows remain unverified. Additional guest trust-page axe matrix 32/32 passed.
 
 - 2026-12-09 UTC — Recorded bilingual keyboard-only smoke checks for the four core guest modules, using an isolated 390 px viewport.
+
+- 2026-12-09 UTC — Hosted quality workflow 48405171172 passed for the bilingual keyboard checkpoint (0539844). In isolated Chromium at 390 px, after explicitly cutting all network requests, the already-loaded map showed the offline notice and kept BDU search and list-only mode available in both languages. Reload did not restore the app, and no web manifest or registered service worker was present. This is a warm-session fallback, not cold-offline support.
