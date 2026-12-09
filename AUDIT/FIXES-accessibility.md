@@ -22,3 +22,5 @@ At 390 and 1440 px, AZ and EN, 20 guest-state snapshots passed the selected WCAG
 This is not conformance: authenticated paths, user-created content, real tiles/media, screen readers, high zoom, OS forced colours, manual WCAG criteria, device differences and full keyboard journeys have not all been verified. See `AUDIT/03-accessibility.md` and `AUDIT/OWNER-ACTIONS.md`.
 
 The isolated 390 px keyboard smoke test passed in AZ and EN: first Tab reached the skip link, Enter reached the main region, the settings dialog contained tab focus, and Escape closed it and restored its opener. Use `ADDIM_KEYBOARD_ONLY=1` with the same runner to replay these checks.
+
+Additional public-information pass (same axe version, guest, two widths and languages) checked 32 snapshots across the map, partner page and six trust/status pages, with zero selected automated violations. Run the supplied runner with `ADDIM_AUDIT_TRUST=1` to switch the audited route set. This pass is separate from the core 20-snapshot matrix and overlaps in map/partners coverage.

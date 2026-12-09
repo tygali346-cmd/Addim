@@ -11,3 +11,5 @@ Baseline: `de27d78dcba449139824f5e743cf38f2adc98e99`. These checks describe bran
 | International package | Bilingual public information, explicitly draft policies and individually reviewable grant documents | [Concept note](../PROPOSAL/concept-note.md), [pilot proposal](../PROPOSAL/municipal-pilot-template.md), [impact framework](impact-framework.md). No outcomes or partners are claimed. |
 
 `npm ci`, `npm run lint`, `npm test` (7/7) and `npm run build` passed with Node 24. `npm run test:rules` (5/5) passed using Java 21 and isolated Firebase demo project. No production data, paid service call or configuration write was needed. See [blockers](BLOCKERS.md) and [owner steps](OWNER-ACTIONS.md).
+
+Hosted GitHub [quality workflow](https://github.com/tygali346-cmd/Addim/actions/runs/48401726655) succeeded. Vercel reported a successful protected preview build; its login layer prevents evaluating application response headers on that preview without separate authorized test access.
