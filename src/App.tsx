@@ -76,7 +76,7 @@ import { AccessibilityModal } from './components/AccessibilityModal';
 import { ToastItem, triggerToast } from './lib/toast';
 
 const MAP_LOCATIONS = [
-  { id:1,  name:"Bakı Dövlət Universiteti",        addr:"Z.Əliyev küç. 23, Nərimanov",    lat:40.4093, lng:49.8671, features:["rampa","lift","wc"],          rating:4.2, type:"🏛️" },
+  { id:1,  name:"Bakı Dövlət Universiteti",        addr:"Zahid Xəlilov küç. 33, Yasamal",  lat:40.37306, lng:49.81139, features:["rampa","lift","wc"],          rating:4.2, type:"🏛️" },
   { id:2,  name:"28 May Metro Stansiyası",          addr:"28 May küç., Nəsimi",             lat:40.3793, lng:49.8471, features:["rampa","lift"],                    rating:3.8, type:"🚇" },
   { id:3,  name:"Heydər Əliyev Mərkəzi",           addr:"Heydər Əliyev pr., Nizami",       lat:40.3953, lng:49.8671, features:["rampa","lift","wc","parking"],  rating:4.8, type:"🏛️" },
   { id:4,  name:"Dəniz Vağzalı Ticarət Mərkəzi",   addr:"Bünyad Sərdarov küç. 1, Nəsimi", lat:40.3743, lng:49.8432, features:["rampa","lift","wc","parking"],  rating:4.5, type:"🛒" },
@@ -141,7 +141,7 @@ type Panel = 'overview' | 'map' | 'guide' | 'volunteer' | 'jobs' | 'profile';
 let isStopped = false;
 
 function AppContent() {
-  const [activePanel, setActivePanel] = useState<Panel>('overview');
+  const [activePanel, setActivePanel] = useState<Panel>('map');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResponse, setAiResponse] = useState<string | null>(null);
   const [aiInput, setAiInput] = useState('');
@@ -781,10 +781,10 @@ function AppContent() {
       {/* HEADER */}
       <header className="relative z-50 bg-navy/90 border-b border-teal/20 backdrop-blur-md h-auto min-h-16 flex flex-col md:flex-row items-center justify-between px-4 md:px-6 py-3 md:py-0 shrink-0 gap-4">
         <div className="flex items-center justify-between w-full md:w-auto">
-          <div 
-            className="flex items-center gap-3 group cursor-pointer" 
-            onClick={() => user ? setActivePanel('profile') : setIsAuthModalOpen(true)}
-            title={user ? "Profilə keçid" : "Giriş et"}
+          <button type="button"
+            className="flex min-h-11 items-center gap-2 text-left group cursor-pointer"
+            onClick={() => setActivePanel('map')}
+            aria-label="Addım ana səhifəsi"
           >
             <div className="w-[42px] h-[42px] shrink-0 overflow-hidden rounded-xl border border-teal/20 shadow-[0_0_15px_rgba(0,184,169,0.3)] transition-transform group-hover:rotate-6 bg-[#0f172a] relative">
               <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full">
@@ -802,48 +802,48 @@ function AppContent() {
               </svg>
             </div>
             <div>
-              <h1 className="text-lg md:text-xl font-black tracking-tight leading-none uppercase italic">ADD<span className="text-teal">IM</span></h1>
-              <p className="text-[9px] md:text-[10px] text-muted-blue tracking-widest uppercase">Əlçatanlıq Platforması</p>
+              <span className="block text-lg md:text-xl font-black tracking-tight leading-none">ADD<span className="text-teal">IM</span></span>
+              <p className="text-[10px] md:text-xs text-muted-blue">Əlçatanlıq Platforması</p>
             </div>
-          </div>
+          </button>
           
           <div className="md:hidden flex items-center gap-3">
             <button 
               onClick={() => setIsAccessibilityModalOpen(true)}
-              className="w-8 h-8 rounded-full bg-navy-lighter border border-teal/20 flex items-center justify-center text-teal"
+              type="button" aria-label="Əlçatanlıq ayarları"
+              className="w-11 h-11 rounded-full bg-navy-lighter border border-teal/20 flex items-center justify-center text-teal"
             >
               <Accessibility className="w-4 h-4" />
             </button>
-            <div className="flex items-center gap-1.5 px-2 py-1 bg-navy-lighter border border-teal/20 rounded-full">
-              <span className="w-1.5 h-1.5 bg-teal rounded-full animate-pulse"></span>
-              <span className="text-[9px] font-medium text-teal uppercase tracking-tighter">AI</span>
-            </div>
+            <button type="button"
+              className="w-11 h-11 rounded-full bg-navy-lighter border border-teal/20 flex items-center justify-center text-teal"
+              onClick={() => user ? setActivePanel('profile') : setIsAuthModalOpen(true)}
+              aria-label={user ? "Profil" : "Giriş"}>
+              {user ? <UserIcon aria-hidden="true" size={18} /> : <LogIn aria-hidden="true" size={18} />}
+            </button>
           </div>
         </div>
         
-        <nav className="flex gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0 scrollbar-hide no-scrollbar snap-x snap-mandatory">
-          <TabButton active={activePanel === 'overview'} onClick={() => setActivePanel('overview')} label="İCMAL" />
-          <TabButton active={activePanel === 'map'} onClick={() => setActivePanel('map')} label="XƏRİTƏ" />
-          <TabButton active={activePanel === 'guide'} onClick={() => setActivePanel('guide')} label="BƏLƏDÇİ" />
-          <TabButton active={activePanel === 'volunteer'} onClick={() => setActivePanel('volunteer')} label="KÖNÜLLÜ" />
-          <TabButton active={activePanel === 'jobs'} onClick={() => setActivePanel('jobs')} label="İŞ" />
-          {user && <TabButton active={activePanel === 'profile'} onClick={() => setActivePanel('profile')} label="PROFİL" />}
+        <nav aria-label="Əsas menyu" className="flex gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0 scrollbar-hide no-scrollbar snap-x snap-mandatory">
+          <TabButton active={activePanel === 'map'} onClick={() => setActivePanel('map')} label="Xəritə" />
+          <TabButton active={activePanel === 'overview'} onClick={() => setActivePanel('overview')} label="İcmal və köməkçi" />
+          <TabButton active={activePanel === 'guide'} onClick={() => setActivePanel('guide')} label="Bələdçi" />
+          <TabButton active={activePanel === 'volunteer'} onClick={() => setActivePanel('volunteer')} label="Könüllü" />
+          <TabButton active={activePanel === 'jobs'} onClick={() => setActivePanel('jobs')} label="İş" />
+          {user && <TabButton active={activePanel === 'profile'} onClick={() => setActivePanel('profile')} label="Profil" />}
         </nav>
         
         <div className="hidden md:flex items-center gap-4">
           <button 
             onClick={() => setIsAccessibilityModalOpen(true)}
             className="w-10 h-10 rounded-full bg-navy-lighter border border-teal/20 flex items-center justify-center text-teal hover:bg-teal/10 transition-all group relative"
+            aria-label="Əlçatanlıq ayarları"
             title="Əlçatanlıq Ayarları"
           >
             <Accessibility className="w-5 h-5 group-hover:scale-110 transition-transform" />
             <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-teal rounded-full border border-navy animate-pulse" />
           </button>
 
-          <div className="flex items-center gap-2 px-3 py-1 bg-navy-lighter border border-teal/20 rounded-full">
-            <span className="w-2 h-2 bg-teal rounded-full animate-pulse shadow-[0_0_8px_var(--color-teal)]"></span>
-            <span className="text-[11px] font-medium text-teal uppercase tracking-tighter">AI ONLINE</span>
-          </div>
           {user ? (
             <div className="relative group">
               <button 
@@ -894,22 +894,8 @@ function AppContent() {
             >
               {/* Left Column: Metrics & Roadmap */}
               <section className="md:col-span-3 flex flex-col gap-4">
-                <div className="card-dense order-2 md:order-1">
-                  <h3 className="label-xs mb-4">Sistem Statistikası</h3>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="p-3 bg-navy/60 rounded-lg border border-teal/10">
-                      <div className="stat-val-small">600K</div>
-                      <div className="label-xs text-[8px] mt-1">Hədəf Vətəndaş</div>
-                    </div>
-                    <div className="p-3 bg-navy/60 rounded-lg border border-teal/10">
-                      <div className="stat-val-small text-orange">512</div>
-                      <div className="label-xs text-[8px] mt-1">Sertifikatlı Yer</div>
-                    </div>
-                  </div>
-                </div>
-
                 <div className="card-dense order-3 md:order-2">
-                  <h3 className="label-xs mb-4">Yol Xəritəsi (18 Ay)</h3>
+                  <h3 className="label-xs mb-4">İnkişaf planı (nümunə)</h3>
                   <div className="space-y-4">
                     <DenseProgress label="Faza 1: MVP" percent={100} color="teal" />
                     <DenseProgress label="Faza 2: Miqyas" percent={64} color="orange" />
@@ -939,7 +925,7 @@ function AppContent() {
                   </div>
                   <div className="absolute bottom-3 left-3 right-3 flex justify-between items-center bg-navy/60 backdrop-blur p-2 rounded-lg border border-white/5">
                      <div className="px-2 py-1 bg-navy/80 border border-teal/40 rounded text-[9px] font-bold">
-                       📍 2.4K NÖQTƏ
+                       Bakı · demo xəritə
                      </div>
                      <button onClick={() => setActivePanel('map')} className="btn-primary-dense px-3 py-1.5 hover:scale-105">XƏRİTƏNİ AÇ</button>
                   </div>
@@ -1300,7 +1286,7 @@ function AppContent() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
-              className="max-w-5xl mx-auto pb-10"
+              className={activePanel === 'map' ? "max-w-[1250px] mx-auto pb-8" : "max-w-5xl mx-auto pb-10"}
             >
               {activePanel === 'map' && <MapPanel isAuthModalOpen={isAuthModalOpen} setIsAuthModalOpen={setIsAuthModalOpen} />}
               {activePanel === 'guide' && <GuidePanel />}
@@ -1369,8 +1355,9 @@ export default function App() {
 function TabButton({ active, onClick, label }: { active: boolean, onClick: () => void, label: string }) {
   return (
     <button 
-      onClick={onClick}
-      className={`px-4 md:px-5 py-2.5 md:py-2 text-[11px] font-bold transition-all rounded-md border snap-center
+      type="button" onClick={onClick}
+      aria-current={active ? 'page' : undefined}
+      className={`min-h-11 px-3 md:px-4 text-sm whitespace-nowrap font-bold transition-all rounded-md border snap-center
         ${active ? 'bg-teal/10 text-teal border-teal/30' : 'text-muted-blue border-transparent hover:text-white-soft'}`}
     >
       {label}
@@ -1532,7 +1519,19 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
     }
   });
 
-  const [mobileView, setMobileView] = useState<'list' | 'map'>('list');
+  const [mobileView, setMobileView] = useState<'list' | 'map'>('map');
+  const [english, setEnglish] = useState(false);
+  const mapRef = useRef<HTMLDivElement>(null);
+  const navTitleRef = useRef<HTMLHeadingElement>(null);
+  const tr = (az: string, en: string) => english ? en : az;
+  const features = [
+    { id: 'rampa', label: tr('Rampa', 'Ramp') },
+    { id: 'lift', label: tr('Lift', 'Elevator') },
+    { id: 'wc', label: tr('Əlçatan WC', 'Accessible restroom') },
+    { id: 'parking', label: tr('Parkinq', 'Parking') }
+  ];
+  const placeName = (loc: { id: number; name: string }) =>
+    english && loc.id === 1 ? 'Baku State University' : loc.name;
   const [navMode, setNavMode] = useState(false);
   const [navTarget, setNavTarget] = useState<any>(null);
   const [transportMode, setTransportMode] = useState<'walking' | 'car' | 'public'>('walking');
@@ -1567,6 +1566,7 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
     setNavMode(true);
     setSelectedLoc(loc);
   };
+
 
   const handleVerify = async (locId: number, feature: string) => {
     // Increment local verifications state for temporary map pin UI increment
@@ -1648,10 +1648,14 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
     setTimeout(() => setShowNotif(false), 2500);
   };
 
-  const visibleLocations = mapLocations.filter((loc: any) => {
-    const matchesFilters = activeFilters.length === 0 || activeFilters.some(f => loc.features.includes(f));
-    const matchesSearch = loc.name.toLowerCase().includes(searchQuery.toLowerCase()) || loc.addr.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesFilters && matchesSearch;
+  const normalize = (value: string) => value.toLocaleLowerCase('az').trim()
+    .replace(/ə/g, 'e').replace(/[ıi]/g, 'i').replace(/[çşğöü]/g, ch =>
+      ({ ç: 'c', ş: 's', ğ: 'g', ö: 'o', ü: 'u' })[ch] ?? ch);
+  const search = normalize(searchQuery);
+  const visibleLocations = mapLocations.filter(loc => {
+    const matchesFilters = activeFilters.every(f => loc.features.includes(f));
+    const aliases = loc.id === 1 ? ' BDU BSU Baku State University' : '';
+    return matchesFilters && normalize(loc.name + ' ' + loc.addr + aliases).includes(search);
   });
 
   const getResponsiveColor = (locFeatures: string[]) => {
@@ -1675,7 +1679,7 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
     <motion.div 
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="flex flex-col h-[calc(100vh-140px)] min-h-[600px] border border-white/10 rounded-3xl overflow-hidden bg-navy-light shadow-2xl relative"
+      className="map-explorer" lang={english ? "en" : "az"}
     >
       <AnimatePresence>
         {showNotif && (
@@ -1690,93 +1694,63 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
         )}
       </AnimatePresence>
 
-      {/* Mobile Nav Toggle */}
-      <div className="md:hidden flex bg-navy border-b border-white/5 p-3 gap-2">
-        <button 
-          onClick={() => setMobileView('list')}
-          className={`flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${mobileView === 'list' ? 'bg-teal text-navy' : 'bg-navy-lighter text-muted-blue'}`}
-        >
-          Siyahı
-        </button>
-        <button 
-          onClick={() => setMobileView('map')}
-          className={`flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${mobileView === 'map' ? 'bg-teal text-navy' : 'bg-navy-lighter text-muted-blue'}`}
-        >
-          Xəritə
-        </button>
-      </div>
-
-      <div className="flex flex-1 overflow-hidden relative">
-        {/* Sidebar */}
-        <div className={`w-full md:w-[400px] lg:w-[450px] bg-navy/95 border-r border-white/5 flex flex-col z-20 ${mobileView === 'list' ? 'flex' : 'hidden md:flex'}`}>
-          <div className="p-6 border-b border-white/5 bg-gradient-to-b from-navy-lighter to-transparent">
-            <h2 className="text-2xl font-exo font-black text-white italic mb-2 uppercase flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                Xəritə 
-                {isOffline && (
-                  <span className="text-[9px] px-2 py-1 bg-red-500/20 text-red-500 border border-red-500/30 rounded-full font-sans not-italic flex items-center gap-1 shadow-inner">
-                    <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse"></span> OFFLINE
-                  </span>
-                )}
-              </div>
-              <button 
-                onClick={() => setIsSuggestModalOpen(true)}
-                className="w-8 h-8 rounded-full bg-orange/20 text-orange flex items-center justify-center hover:bg-orange hover:text-white transition-all shadow-lg"
-              >
-                <Plus className="w-4 h-4" />
+      <section className="explorer-intro" aria-labelledby="map-heading">
+        <div className="explorer-topline">
+          <span><MapPin aria-hidden="true" size={16} /> {tr('Bakı · əlçatanlıq xəritəsi', 'Baku · accessibility map')}</span>
+          <button type="button" className="explorer-quiet" onClick={() => setEnglish(!english)}
+            aria-label={tr('English map demo', 'Azərbaycanca xəritə')}>{english ? 'AZ' : 'EN'}</button>
+        </div>
+        <h1 id="map-heading">{tr('Hara getmək istəyirsən?', 'Where would you like to go?')}</h1>
+        <p>{tr('Getməzdən əvvəl rampa, lift və başqa imkanlar barədə ilkin məlumatı tap.', 'Find preliminary information on ramps, elevators and other access features before you go.')}</p>
+        <div className="explorer-search">
+          <Search size={20} aria-hidden="true" />
+          <input type="search" aria-label={tr('Məkan və ya ünvan axtar', 'Search by place or address')}
+            placeholder={tr('Məkan, küçə və ya ünvan', 'Place, street or address')}
+            value={searchQuery} onChange={e => { setNavMode(false); setSearchQuery(e.target.value); }} />
+        </div>
+        <div className="explorer-tools">
+          <div className="explorer-filters" role="group" aria-label={tr('Əlçatanlıq filtrləri', 'Accessibility filters')}>
+            {features.map(f => (
+              <button key={f.id} type="button" aria-pressed={activeFilters.includes(f.id)}
+                onClick={() => { setNavMode(false); setActiveFilters(prev => prev.includes(f.id) ? prev.filter(x => x !== f.id) : [...prev, f.id]); }}>
+                {activeFilters.includes(f.id) && <CheckCircle2 size={15} aria-hidden="true" />}{f.label}
               </button>
-            </h2>
-            <p className="text-xs text-muted-blue mb-6">Məkan axtar, marşrut qur, maneələri gör.</p>
-            
-            <div className="relative mb-6">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-blue" />
-              <input 
-                type="text" 
-                placeholder="Məkan, küçə, obyekt axarış..." 
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="w-full bg-white/5 border border-white/10 rounded-2xl py-3 pl-12 pr-4 text-sm text-white focus:outline-none focus:border-teal/50 focus:ring-1 focus:ring-teal/50 transition-all font-medium placeholder:text-muted-blue/50"
-              />
-            </div>
-
-            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-2 snap-x">
-              {[
-                { id: 'rampa', label: 'Rampa', icon: '🚶' },
-                { id: 'lift', label: 'Lift', icon: '🛗' },
-                { id: 'wc', label: 'WC', icon: '🚻' },
-                { id: 'parking', label: 'Parking', icon: '🅿️' }
-              ].map(f => (
-                <button 
-                  key={f.id}
-                  onClick={() => {
-                    setActiveFilters(prev => prev.includes(f.id) ? prev.filter(x => x !== f.id) : [...prev, f.id])
-                  }}
-                  className={`snap-start shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-full border text-xs font-bold transition-all shadow-sm
-                    ${activeFilters.includes(f.id) 
-                      ? 'bg-teal border-teal text-navy' 
-                      : 'bg-navy-lighter border-white/10 text-muted-blue hover:text-white'}`}
-                >
-                  <span className="text-sm">{f.icon}</span> {f.label}
-                </button>
-              ))}
-            </div>
+            ))}
           </div>
-
-          <div className="flex-1 overflow-y-auto no-scrollbar p-6 space-y-4 relative scroll-smooth">
+          <button type="button" className="explorer-quiet" onClick={() => setIsSuggestModalOpen(true)}>
+            <Plus size={17} aria-hidden="true" />{tr('Məkan təklif et', 'Suggest a place')}
+          </button>
+        </div>
+        {isOffline && <p role="status">{tr('Oflayn: xəritə fonu yüklənməyə bilər.', 'Offline: map tiles may not load.')}</p>}
+      </section>
+      <div className="explorer-switch" role="group" aria-label={tr('Nəticələrin görünüşü', 'Results view')}>
+        <button type="button" aria-pressed={mobileView === 'map'} onClick={() => setMobileView('map')}>{tr('Xəritə və siyahı', 'Map and list')}</button>
+        <button type="button" aria-pressed={mobileView === 'list'} onClick={() => setMobileView('list')}>{tr('Yalnız siyahı', 'List only')}</button>
+      </div>
+      <div className={`explorer-layout ${mobileView === 'list' ? 'explorer-list-only' : ''}`}>
+        <div className="explorer-results" aria-label={tr('Məkan nəticələri', 'Place results')}>
+          <div className="explorer-results-heading">
+            <h3>{tr('Məkanlar', 'Places')}</h3>
+            <span role="status">{visibleLocations.length} {tr('nəticə', 'results')}</span>
+          </div>
+          <p className="explorer-disclaimer">{tr('Məkanlar ilkin məlumatla göstərilir. Giriş imkanlarını getməzdən əvvəl məkanla dəqiqləşdir.', 'Listings are preliminary. Confirm access with the venue before travelling.')}</p>
+          <div className="explorer-result-list">
             <AnimatePresence mode="wait">
               {navMode && navTarget ? (
                 <motion.div 
                   key="nav"
+                  onAnimationComplete={() => { if (navMode) navTitleRef.current?.focus(); }}
                   initial={{ opacity: 0, x: -20 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: -20 }}
                   className="bg-teal/5 border border-teal/20 rounded-2xl p-5 mb-4 shadow-xl"
                 >
                   <div className="flex justify-between items-center mb-4">
-                    <span className="text-[10px] font-black uppercase text-teal flex items-center gap-2"><Route className="w-4 h-4 animate-pulse" /> Naviqasiya Rejimi</span>
+                    <h4 ref={navTitleRef} tabIndex={-1} className="text-sm font-bold text-teal flex items-center gap-2"><Route size={17} aria-hidden="true" /> {tr('İstiqamət önizləməsi', 'Directions preview')}</h4>
                     <button 
                       onClick={() => setNavMode(false)}
-                      className="w-6 h-6 rounded-full bg-white/10 hover:bg-red-500/20 text-white hover:text-red-500 flex items-center justify-center transition-all"
+                      aria-label={tr("Siyahıya qayıt", "Back to results")}
+                      className="w-11 h-11 rounded-full bg-white/10 hover:bg-red-500/20 text-white hover:text-red-500 flex items-center justify-center transition-all"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -1787,7 +1761,7 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
                         <MapPin className="w-4 h-4" />
                       </div>
                       <div>
-                        <div className="text-xs font-black uppercase text-white truncate max-w-[200px]">{navTarget.name}</div>
+                        <div className="text-xs font-black uppercase text-white truncate max-w-[200px]">{placeName(navTarget)}</div>
                         <div className="text-[10px] text-muted-blue truncate max-w-[200px]">{navTarget.addr}</div>
                       </div>
                     </div>
@@ -1796,7 +1770,9 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
                     {['walking', 'car', 'public'].map(mode => (
                       <button 
                         key={mode}
-                        onClick={() => setTransportMode(mode as any)}
+                        onClick={() => setTransportMode(mode as 'walking' | 'car' | 'public')}
+                        aria-pressed={transportMode === mode}
+                        aria-label={mode === 'walking' ? tr('Piyada', 'Walking') : mode === 'car' ? tr('Avtomobil', 'Driving') : tr('İctimai nəqliyyat', 'Public transport')}
                         className={`flex-1 py-2 rounded-md text-[10px] font-black uppercase transition-all flex items-center justify-center gap-2
                           ${transportMode === mode ? 'bg-teal text-navy shadow-md' : 'text-muted-blue hover:text-white'}`}
                       >
@@ -1806,76 +1782,43 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
                       </button>
                     ))}
                   </div>
-                  <div className="h-[2px] bg-white/5 rounded-full mb-4 relative overflow-hidden">
-                    <motion.div 
-                      className="absolute left-0 top-0 bottom-0 bg-teal" 
-                      initial={{ width: "0%" }}
-                      animate={{ width: "40%" }}
-                      transition={{ duration: 1 }}
-                    />
-                  </div>
-                  <p className="text-[10px] text-muted-blue leading-relaxed font-medium">Bütün marşrut əlçatanlıq standartlarına uyğun hesablanır.</p>
+                  <p className="text-sm text-muted-blue">{tr('Xətt nümunə başlanğıc nöqtəsini məkanla birləşdirir. Bu, yoxlanmış maneəsiz marşrut deyil.', 'The line connects an example starting point to this place. It is not a verified accessible route.')}</p>
                 </motion.div>
               ) : (
                 <motion.div key="list" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                   {visibleLocations.length > 0 ? (
-                    visibleLocations.map((loc) => (
-                      <div 
-                        key={loc.id} 
-                        onClick={() => setSelectedLoc(loc)}
-                        className={`bg-navy-lighter/60 p-4 border rounded-2xl mb-4 cursor-pointer transition-all hover:-translate-y-1 shadow-sm hover:shadow-xl group
-                          ${selectedLoc?.id === loc.id ? 'border-teal/50 bg-teal/5 shadow-teal/10' : 'border-white/5 hover:border-white/20'}`}
-                      >
-                        <div className="flex justify-between items-start mb-3">
-                          <div className="flex items-center gap-3">
-                            <span className="text-3xl filter drop-shadow-md">{loc.type}</span>
-                            <div>
-                              <h3 className="text-sm font-black text-white uppercase group-hover:text-teal transition-colors tracking-tight">{loc.name}</h3>
-                              <p className="text-[10px] text-muted-blue opacity-80 mt-0.5">📍 {loc.addr}</p>
+                    visibleLocations.map(loc => (
+                      <article key={loc.id} className="explorer-card" data-selected={selectedLoc?.id === loc.id}>
+                        <div className="explorer-card-title">
+                          <span aria-hidden="true" className="explorer-place-icon">{loc.type}</span>
+                          <div><h4>{placeName(loc)}</h4><p>{loc.addr}</p></div>
+                        </div>
+                        <dl className="explorer-facts">
+                          {features.map(f => (
+                            <div key={f.id}><dt>{f.label}</dt>
+                              <dd>{loc.features.includes(f.id) ? tr('Qeyd edilib', 'Listed') : tr('Məlumat yoxdur', 'No information')}</dd>
                             </div>
-                          </div>
-                          <div className="bg-navy rounded-lg p-1.5 border border-white/5 flex items-center justify-center text-yellow font-black text-[10px] gap-1 shrink-0">
-                            {(() => {
-                              const locReviews = allReviews.filter(r => r.locationId === loc.id);
-                              const ratingVal = locReviews.length > 0 
-                                ? (locReviews.reduce((sum, r) => sum + r.rating, 0) / locReviews.length).toFixed(1)
-                                : loc.rating.toFixed(1);
-                              return (
-                                <>
-                                  <span>{ratingVal} ★</span>
-                                  {locReviews.length > 0 && <span className="text-[8px] text-muted-blue">({locReviews.length})</span>}
-                                </>
-                              );
-                            })()}
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap gap-1.5 mb-4">
-                          {loc.features.map((f: string) => (
-                            <span key={f} className={`text-[9px] font-black uppercase px-2.5 py-1 rounded-md border tracking-tighter
-                              ${activeFilters.includes(f) ? `border-teal text-teal bg-teal/10` : 'border-white/10 text-muted-blue bg-navy/50'}`}>
-                              {f}
-                            </span>
                           ))}
+                        </dl>
+                        <p className="explorer-meta">{tr('Son yerində yoxlama: təsdiqlənməyib', 'Last on-site check: not verified')}</p>
+                        {loc.id === 1 && <a className="explorer-source" href="https://bdu.info.az/universitet/kampus" target="_blank" rel="noreferrer">{tr('Ünvan: BDU-nun rəsmi saytı', 'Address source: BSU website')}</a>}
+                        <div className="explorer-card-actions">
+                          <button type="button" className="explorer-primary" onClick={() => handleStartNav(loc)}>
+                            <Navigation size={17} aria-hidden="true" />{tr('İstiqamətə bax', 'View directions')}
+                          </button>
+                          <button type="button" className="explorer-quiet" onClick={() => {
+                            setSelectedLoc(loc); setMobileView('map');
+                            requestAnimationFrame(() => { mapRef.current?.focus({ preventScroll: true }); mapRef.current?.scrollIntoView({ block: 'nearest' }); });
+                          }}>
+                            {tr('Xəritədə göstər', 'Show on map')}
+                          </button>
                         </div>
-
-                        <div className="flex gap-2">
-                           <button 
-                             onClick={(e) => { e.stopPropagation(); handleStartNav(loc); }}
-                             className="flex-1 bg-white/5 hover:bg-teal hover:text-navy text-white text-[10px] font-black uppercase tracking-widest py-2.5 rounded-xl border border-white/5 transition-all flex items-center justify-center gap-2"
-                           >
-                             <Navigation className="w-3.5 h-3.5" /> Marşrut
-                           </button>
-                        </div>
-                      </div>
+                      </article>
                     ))
                   ) : (
-                    <div className="flex flex-col items-center justify-center py-20 opacity-50 px-6 text-center">
-                      <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mb-4">
-                        <MapPin className="w-8 h-8 text-muted-blue" />
-                      </div>
-                      <p className="text-sm font-bold text-white mb-2">Heç nə tapılmadı</p>
-                      <p className="text-[10px] text-muted-blue leading-relaxed">Seçdiyiniz filtrlərə uyğun məkan tapılmadı. Filtrləri silib yenidən yoxlayın.</p>
+                    <div className="explorer-empty">
+                      <p>{tr('Uyğun məkan tapılmadı.', 'No matching places.')}</p>
+                      <button type="button" className="explorer-quiet" onClick={() => { setActiveFilters([]); setSearchQuery(''); }}>{tr('Axtarışı və filtrləri sıfırla', 'Reset search and filters')}</button>
                     </div>
                   )}
                 </motion.div>
@@ -1885,25 +1828,27 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
         </div>
 
         {/* Map Container */}
-        <div className={`flex-1 bg-navy relative ${mobileView === 'map' ? 'block' : 'hidden md:block'}`}>
+        <div className="explorer-map" tabIndex={-1} ref={mapRef} role="region" aria-label={tr('Bakı xəritəsi', 'Map of Baku')}>
           <MapContainer 
-            center={[40.4093, 49.8671]} 
+            center={[40.385, 49.848]}
             zoom={12} 
             style={{ height: '100%', width: '100%', zIndex: 10 }}
-            zoomControl={false}
+            zoomControl={true}
+            scrollWheelZoom={false}
           >
             <TileLayer
-              url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>'
+              url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
             />
             {visibleLocations.map(loc => (
               <Marker 
                 key={loc.id} 
-                position={[loc.lat, loc.lng]} 
+                position={[loc.lat, loc.lng]}
+                title={placeName(loc)} alt={placeName(loc)}
                 icon={customIcon(selectedLoc?.id === loc.id ? "#ffffff" : getResponsiveColor(loc.features))}
                 eventHandlers={{ click: () => setSelectedLoc(loc) }}
               >
-                <Popup className="custom-popup" minWidth={320}>
+                <Popup className="custom-popup" minWidth={245} maxWidth={280}>
                   <LocationPopupContent
                     loc={loc}
                     allReviews={allReviews}
@@ -1928,10 +1873,10 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
                   opacity={0.8}
                 />
                 <CircleMarker center={userPos} radius={8} color="#2dd4bf" fillColor="#2dd4bf" fillOpacity={1}>
-                  <Tooltip permanent direction="top">Sən</Tooltip>
+                  <Tooltip permanent direction="top">{tr('Nümunə başlanğıc', 'Example origin')}</Tooltip>
                 </CircleMarker>
                 <CircleMarker center={[navTarget.lat, navTarget.lng]} radius={10} color="#f97316" fillColor="#f97316" fillOpacity={0.6}>
-                  <Tooltip permanent direction="top">Hədəf</Tooltip>
+                  <Tooltip permanent direction="top">{tr('Məkan', 'Destination')}</Tooltip>
                 </CircleMarker>
               </>
             )}
@@ -1941,13 +1886,6 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
             />
           </MapContainer>
 
-          <div className="absolute bottom-6 right-6 z-[90] bg-navy-light/90 backdrop-blur-xl border border-white/10 rounded-2xl p-4 shadow-2xl flex flex-col gap-2 pointer-events-auto">
-            <h4 className="text-[10px] font-black text-muted-blue uppercase tracking-widest mb-1 border-b border-white/5 pb-2">Göstəricilər</h4>
-            <LegendItem color="#2dd4bf" label="Rampa" />
-            <LegendItem color="#f97316" label="Lift" />
-            <LegendItem color="#a78bfa" label="WC" />
-            <LegendItem color="#fbbf24" label="Parking" />
-          </div>
         </div>
       </div>
 
@@ -3128,7 +3066,7 @@ function LocationPopupContent({
   const totalRating = locReviews.reduce((sum, r) => sum + r.rating, 0);
   const avgRating = locReviews.length > 0 
     ? (totalRating / locReviews.length).toFixed(1) 
-    : loc.rating.toFixed(1);
+    : '–';
 
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -3159,7 +3097,7 @@ function LocationPopupContent({
   };
 
   return (
-    <div className="p-3 bg-navy-light relative overflow-hidden rounded-xl border border-white/10 shadow-2xl w-[260px] sm:w-[300px]">
+    <div className="p-3 bg-navy-light relative overflow-hidden rounded-xl border border-white/10 shadow-2xl w-full">
       <div className="absolute top-0 right-0 p-3 text-3xl opacity-10 transform rotate-12 select-none pointer-events-none">{loc.type}</div>
       <h3 className="font-outfit font-black text-sm text-white uppercase mb-1 drop-shadow pr-8 truncate">{loc.name}</h3>
       <p className="text-[9px] text-teal font-bold tracking-widest uppercase mb-3 opacity-80 truncate">{loc.addr}</p>
@@ -3200,6 +3138,7 @@ function LocationPopupContent({
       {/* Tab 1: Info (Features, Verifying, Navigation) */}
       {activeTab === 'info' && (
         <div className="space-y-3">
+          <p className="text-xs text-muted-blue">İlkin məlumat: yerində yoxlama təsdiqlənməyib.</p>
           <div className="space-y-1.5 max-h-[100px] overflow-y-auto no-scrollbar">
             {loc.features && loc.features.length > 0 ? (
               loc.features.map((f: string) => (
