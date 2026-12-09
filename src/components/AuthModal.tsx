@@ -1,225 +1,144 @@
-import React, { useState } from 'react';
-import { 
-  signInWithPopup, 
-  GoogleAuthProvider,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  signInWithPopup, GoogleAuthProvider, createUserWithEmailAndPassword,
+  signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, type User
 } from 'firebase/auth';
-import { doc, setDoc, getDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
+import { useLocale } from '../i18n';
 import { useAuth } from '../context/AuthContext';
 import { motion } from 'framer-motion';
 import { Loader2, Mail, Lock, User as UserIcon } from 'lucide-react';
 
-export function AuthModal({ isOpen, onClose }: { isOpen: boolean, onClose: () => void }) {
-  const { user, profile, is2FAVerified, set2FAVerified } = useAuth();
+export function AuthModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  const { refreshProfile } = useAuth();
+  const { tr, language } = useLocale();
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [show2FAVerify, setShow2FAVerify] = useState(false);
-  const [otp, setOtp] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  React.useEffect(() => {
-    if (isOpen && user && profile?.is2FAEnabled && !is2FAVerified) {
-      setShow2FAVerify(true);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (isOpen && dialog && !dialog.open) dialog.showModal();
+    if (!isOpen) {
+      setPassword('');
+      setError(null);
+      setNotice(null);
     }
-  }, [isOpen, user, profile, is2FAVerified]);
+    return () => { if (dialog?.open) dialog.close(); };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const handle2FAVerify = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-    try {
-      const userRef = doc(db, 'users', auth.currentUser!.uid);
-      const userSnap = await getDoc(userRef);
-      if (userSnap.exists()) {
-        const data = userSnap.data();
-        if (data.twoFactorPIN === otp) {
-          set2FAVerified(true);
-          onClose();
-        } else {
-          setError('Yanlış təhlükəsizlik kodu');
-        }
-      }
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
+  const initializeProfile = async (user: User, name?: string) => {
+    const profileRef = doc(db, 'users', user.uid);
+    const profile = await getDoc(profileRef);
+    if (!profile.exists() && user.email) {
+      await setDoc(profileRef, {
+        uid: user.uid,
+        email: user.email,
+        displayName: (name?.trim() || user.displayName?.trim() || tr('İstifadəçi', 'User')).slice(0, 120),
+        createdAt: serverTimestamp(),
+      });
     }
+    await refreshProfile(user);
   };
 
   const handleGoogleSignIn = async () => {
-    setLoading(true);
-    setError(null);
+    setLoading(true); setError(null); setNotice(null);
     try {
-      const provider = new GoogleAuthProvider();
-      const result = await signInWithPopup(auth, provider);
-      
-      // Initialize profile if it doesn't exist
-      const userRef = doc(db, 'users', result.user.uid);
-      const userSnap = await getDoc(userRef);
-      
-      if (!userSnap.exists()) {
-        await setDoc(userRef, {
-          uid: result.user.uid,
-          email: result.user.email,
-          displayName: result.user.displayName,
-          role: 'user',
-          is2FAEnabled: false,
-          createdAt: new Date().toISOString()
-        });
-        onClose();
-      } else {
-        const data = userSnap.data();
-        if (data.is2FAEnabled) {
-          setShow2FAVerify(true);
-        } else {
-          onClose();
-        }
-      }
-    } catch (err: any) {
-      setError(err.message);
+      auth.languageCode = language;
+      const result = await signInWithPopup(auth, new GoogleAuthProvider());
+      await initializeProfile(result.user);
+      onClose();
+    } catch {
+      setError(tr('Google ilə giriş tamamlanmadı. Bir qədər sonra yenidən cəhd edin.', 'Could not sign in with Google. Please try again shortly.'));
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-    
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setLoading(true); setError(null); setNotice(null);
     try {
-      if (isLogin) {
-        const result = await signInWithEmailAndPassword(auth, email, password);
-        const userRef = doc(db, 'users', result.user.uid);
-        const userSnap = await getDoc(userRef);
-        if (userSnap.exists() && userSnap.data().is2FAEnabled) {
-          setShow2FAVerify(true);
-        } else {
-          onClose();
-        }
-      } else {
-        const result = await createUserWithEmailAndPassword(auth, email, password);
-        await setDoc(doc(db, 'users', result.user.uid), {
-          uid: result.user.uid,
-          email,
-          displayName,
-          role: 'user',
-          is2FAEnabled: false,
-          createdAt: new Date().toISOString()
-        });
-        onClose();
+      const address = email.trim();
+      const result = isLogin
+        ? await signInWithEmailAndPassword(auth, address, password)
+        : await createUserWithEmailAndPassword(auth, address, password);
+      await initializeProfile(result.user, isLogin ? undefined : displayName);
+      if (!isLogin) {
+        // Account recovery can be retried from the profile if delivery fails.
+        auth.languageCode = language;
+        try { await sendEmailVerification(result.user); } catch { /* Provider delivery was not confirmed. */ }
       }
-    } catch (err: any) {
-      setError(err.message);
+      onClose();
+    } catch {
+      setError(isLogin
+        ? tr('Giriş alınmadı. E-poçt və şifrəni yoxlayın və ya şifrəni bərpa edin.', 'Sign-in failed. Check your email and password or reset your password.')
+        : tr('Qeydiyyat tamamlanmadı. Daxil etdiyiniz məlumatları yoxlayın.', 'Could not create an account. Check the information you entered.'));
     } finally {
       setLoading(false);
     }
   };
 
-  if (show2FAVerify) {
-    return (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-navy/60 backdrop-blur-sm">
-        <motion.div 
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="card-dense w-full max-w-md relative"
-        >
-          <div className="text-center mb-8">
-            <div className="w-16 h-16 bg-teal/10 rounded-full flex items-center justify-center mx-auto mb-4 border border-teal/20 text-teal">
-              <Lock className="w-8 h-8" />
-            </div>
-            <h2 className="text-2xl font-black text-white italic uppercase tracking-tight">2FA Təsdiqi</h2>
-            <p className="text-sm text-muted-blue mt-1">Daxil olmaq üçün 6 rəqəmli təhlükəsizlik kodunu daxil edin</p>
-          </div>
-
-          {error && (
-            <div className="mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-xs">
-              {error}
-            </div>
-          )}
-
-          <form onSubmit={handle2FAVerify} className="space-y-4">
-            <div className="space-y-1 text-center">
-              <label className="label-xs">Təhlükəsizlik Kodu (PIN)</label>
-              <input 
-                type="text" 
-                maxLength={6}
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                className="w-full bg-navy border-2 border-teal/20 rounded-xl px-4 py-4 text-center text-2xl font-black tracking-[1em] text-teal focus:border-teal outline-none transition-all"
-                required 
-                autoFocus
-                placeholder="000000"
-              />
-            </div>
-
-            <button 
-              type="submit" 
-              disabled={loading}
-              className="btn-primary-dense w-full py-4 mt-4 flex items-center justify-center gap-2 text-sm"
-            >
-              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Təsdiqlə və Daxil Ol'}
-            </button>
-          </form>
-
-          <button 
-            onClick={() => {
-              auth.signOut();
-              setShow2FAVerify(false);
-              onClose();
-            }}
-            className="w-full mt-4 text-[10px] text-muted-blue uppercase font-black hover:text-white transition-colors"
-          >
-            Ləğv Et və Çıxış Et
-          </button>
-        </motion.div>
-      </div>
-    );
-  }
+  const handlePasswordReset = async () => {
+    const address = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+      setError(tr('Şifrəni bərpa etmək üçün e-poçt ünvanını daxil edin.', 'Enter your email address to reset your password.'));
+      return;
+    }
+    setLoading(true); setError(null); setNotice(null);
+    auth.languageCode = language;
+    try { await sendPasswordResetEmail(auth, address); } catch { /* Keep the same message for all addresses. */ }
+    setNotice(tr('Ünvan hesabla bağlıdırsa, şifrəni bərpa etmək üçün məktub ala bilərsiniz.', 'If this address is linked to an account, you may receive a password reset email.'));
+    setLoading(false);
+  };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-navy/60 backdrop-blur-sm">
+    <dialog ref={dialogRef} aria-labelledby="addim-auth-title" onCancel={(event) => { event.preventDefault(); onClose(); }}
+      className="max-h-[90vh] w-[calc(100%_-_2rem)] max-w-md m-auto p-0 bg-transparent overflow-auto text-white backdrop:bg-navy/70 backdrop:backdrop-blur-sm">
       <motion.div 
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
         className="card-dense w-full max-w-md relative"
       >
-        <button 
+        <button
+          type="button" aria-label={tr("Bağla", "Close")}
           onClick={onClose}
-          className="absolute top-4 right-4 text-muted-blue hover:text-white"
+          className="absolute top-2 right-2 min-h-11 min-w-11 text-muted-blue hover:text-white"
         >
           ✕
         </button>
 
         <div className="text-center mb-8">
-          <h2 className="text-2xl font-black text-white italic uppercase tracking-tight">
-            {isLogin ? 'Xoş Gəlmisiniz' : 'Qeydiyyat'}
+          <h2 id="addim-auth-title" className="text-2xl font-black text-white italic uppercase tracking-tight">
+            {isLogin ? tr('Xoş Gəlmisiniz', 'Welcome') : tr('Qeydiyyat', 'Create an account')}
           </h2>
           <p className="text-sm text-muted-blue mt-1">
-            {isLogin ? 'Hesabınıza daxil olun' : 'Platformaya qoşulun'}
+            {isLogin ? tr('Hesabınıza daxil olun', 'Sign in to your account') : tr('Platformaya qoşulun', 'Join the platform')}
           </p>
         </div>
 
         {error && (
-          <div className="mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-xs">
+          <div role="alert" className="mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-xs">
             {error}
           </div>
         )}
 
+        {notice && <p role="status" className="mb-4 text-sm text-teal">{notice}</p>}
         <form onSubmit={handleSubmit} className="space-y-4">
           {!isLogin && (
             <div className="space-y-1">
-              <label className="label-xs">Ad Soyad</label>
+              <label htmlFor="addim-name" className="label-xs">{tr('Ad Soyad', 'Full name')}</label>
               <div className="relative">
                 <input 
-                  type="text" 
+                  id="addim-name" type="text" autoComplete="name" maxLength={120}
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   className="input-field-dense w-full pl-10" 
@@ -231,10 +150,10 @@ export function AuthModal({ isOpen, onClose }: { isOpen: boolean, onClose: () =>
           )}
 
           <div className="space-y-1">
-            <label className="label-xs">E-poçt</label>
+            <label htmlFor="addim-email" className="label-xs">{tr('E-poçt', 'Email')}</label>
             <div className="relative">
               <input 
-                type="email" 
+                id="addim-email" type="email" autoComplete="email" maxLength={254}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="input-field-dense w-full pl-10" 
@@ -245,10 +164,10 @@ export function AuthModal({ isOpen, onClose }: { isOpen: boolean, onClose: () =>
           </div>
 
           <div className="space-y-1">
-            <label className="label-xs">Şifrə</label>
+            <label htmlFor="addim-password" className="label-xs">{tr('Şifrə', 'Password')}</label>
             <div className="relative">
               <input 
-                type="password" 
+                id="addim-password" type="password" autoComplete={isLogin ? "current-password" : "new-password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="input-field-dense w-full pl-10" 
@@ -263,14 +182,19 @@ export function AuthModal({ isOpen, onClose }: { isOpen: boolean, onClose: () =>
             disabled={loading}
             className="btn-primary-dense w-full py-3 mt-4 flex items-center justify-center gap-2"
           >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : (isLogin ? 'Daxil Ol' : 'Qeydiyyatdan Keç')}
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : (isLogin ? tr('Daxil Ol', 'Sign in') : tr('Qeydiyyatdan Keç', 'Sign up'))}
           </button>
         </form>
 
+        {isLogin && (
+          <button type="button" onClick={handlePasswordReset} disabled={loading} className="min-h-11 text-teal underline text-sm">
+            {tr('Şifrəni unutmusunuz?', 'Forgot your password?')}
+          </button>
+        )}
         <div className="mt-6">
           <div className="relative mb-6">
             <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-teal/10"></div></div>
-            <div className="relative flex justify-center text-[10px] uppercase tracking-widest"><span className="bg-navy px-2 text-muted-blue">Və ya</span></div>
+            <div className="relative flex justify-center text-[10px] uppercase tracking-widest"><span className="bg-navy px-2 text-muted-blue">{tr('Və ya', 'Or')}</span></div>
           </div>
 
           <button 
@@ -284,20 +208,21 @@ export function AuthModal({ isOpen, onClose }: { isOpen: boolean, onClose: () =>
               <path fill="currentColor" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
               <path fill="currentColor" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
             </svg>
-            Google ilə davam et
+            {tr('Google ilə davam et', 'Continue with Google')}
           </button>
         </div>
 
         <p className="mt-6 text-center text-[11px] text-muted-blue">
-          {isLogin ? 'Hesabınız yoxdur?' : 'Artıq hesabınız var?'}
+          {isLogin ? tr('Hesabınız yoxdur?', 'Do not have an account?') : tr('Artıq hesabınız var?', 'Already have an account?')}
           <button 
-            onClick={() => setIsLogin(!isLogin)}
+            type="button"
+            onClick={() => { setIsLogin(!isLogin); setError(null); setNotice(null); }}
             className="ml-2 text-teal font-black uppercase hover:underline"
           >
-            {isLogin ? 'Qeydiyyat' : 'Daxil Ol'}
+            {isLogin ? tr('Qeydiyyat', 'Create an account') : tr('Daxil Ol', 'Sign in')}
           </button>
         </p>
       </motion.div>
-    </div>
+    </dialog>
   );
 }

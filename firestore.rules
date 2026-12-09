@@ -1,80 +1,122 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Helper functions
-    function isSignedIn() {
+    function signedIn() {
       return request.auth != null;
     }
-    
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
     }
 
-    function isValidUser(data) {
-      return data.keys().hasAll(['uid', 'email']) &&
-             data.uid is string &&
-             data.email is string &&
-             data.uid == request.auth.uid;
+    // The Admin SDK assigns this claim. Profile data is never a source of authority.
+    function isAdmin() {
+      return signedIn() && request.auth.token.get('admin', false) == true;
     }
 
-    function isValidReview(data) {
-      return data.keys().hasAll(['locationId', 'userId', 'userName', 'rating', 'comment', 'createdAt']) &&
-             data.keys().size() == 6 &&
-             data.locationId is int &&
-             data.userId == request.auth.uid &&
-             data.userName is string &&
-             data.rating is int &&
-             data.rating >= 1 &&
-             data.rating <= 5 &&
-             data.comment is string &&
-             data.comment.size() <= 500 &&
+    function boundedString(value, minimum, maximum) {
+      return value is string && value.size() >= minimum && value.size() <= maximum;
+    }
+
+    function validNewProfile(data, uid) {
+      return data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt']) &&
+             data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt']) &&
+             data.uid == uid &&
+             boundedString(data.email, 3, 254) &&
+             data.email == request.auth.token.get('email', '') &&
+             boundedString(data.displayName, 1, 120) &&
              data.createdAt == request.time;
     }
 
-    function isValidFeedback(data) {
-      return data.keys().hasAll(['userId', 'userName', 'type', 'comment', 'createdAt']) &&
-             data.keys().size() == 5 &&
-             data.userId == request.auth.uid &&
-             data.userName is string &&
-             (data.type == 'positive' || data.type == 'negative') &&
-             data.comment is string &&
-             data.comment.size() <= 1000 &&
+    function validProfileUpdate(data) {
+      let changes = data.diff(resource.data).affectedKeys();
+      return changes.hasOnly(['displayName', 'bio', 'location', 'updatedAt', 'xp', 'badges', 'verifiedCount', 'completedMissions', 'isVolunteer']) &&
+             (!changes.hasAny(['displayName']) || boundedString(data.displayName, 1, 120)) &&
+             (!changes.hasAny(['bio']) || boundedString(data.bio, 0, 500)) &&
+             (!changes.hasAny(['location']) || boundedString(data.location, 0, 160)) &&
+             (!changes.hasAny(['updatedAt']) || data.updatedAt == request.time) &&
+             // These are self-reported UI progress fields, never administrative credentials.
+             (!changes.hasAny(['xp']) || (data.xp is int && data.xp >= 0 && data.xp <= 100000)) &&
+             (!changes.hasAny(['verifiedCount']) || (data.verifiedCount is int && data.verifiedCount >= 0 && data.verifiedCount <= 10000)) &&
+             (!changes.hasAny(['badges']) || (data.badges is list && data.badges.size() <= 4 &&
+               data.badges.hasOnly(['onboarding', 'first_verify', 'defender', 'master']))) &&
+             (!changes.hasAny(['completedMissions']) || (data.completedMissions is list && data.completedMissions.size() <= 3 &&
+               data.completedMissions.hasOnly(['mission_1', 'mission_2', 'mission_3']))) &&
+             (!changes.hasAny(['isVolunteer']) || data.isVolunteer is bool);
+    }
+
+    function validSuggestion(data) {
+      return data.keys().hasOnly(['name', 'addr', 'features', 'suggestedBy', 'status', 'createdAt']) &&
+             data.keys().hasAll(['name', 'addr', 'features', 'suggestedBy', 'status', 'createdAt']) &&
+             boundedString(data.name, 1, 120) &&
+             boundedString(data.addr, 1, 240) &&
+             data.features is list && data.features.size() <= 4 &&
+             data.features.hasOnly(['rampa', 'lift', 'wc', 'parking']) &&
+             data.suggestedBy == request.auth.uid && data.status == 'pending' &&
              data.createdAt == request.time;
     }
 
-    // Default deny
+    function validReview(data) {
+      return data.keys().hasOnly(['locationId', 'userId', 'userName', 'rating', 'comment', 'createdAt']) &&
+             data.keys().hasAll(['locationId', 'userId', 'userName', 'rating', 'comment', 'createdAt']) &&
+             data.locationId is int && data.locationId > 0 &&
+             data.userId == request.auth.uid &&
+             boundedString(data.userName, 1, 120) &&
+             data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+             boundedString(data.comment, 1, 500);
+    }
+
+    function validFeedback(data) {
+      return data.keys().hasOnly(['userId', 'userName', 'type', 'comment', 'createdAt']) &&
+             data.keys().hasAll(['userId', 'userName', 'type', 'comment', 'createdAt']) &&
+             data.userId == request.auth.uid &&
+             boundedString(data.userName, 1, 120) &&
+             data.type in ['positive', 'negative'] &&
+             boundedString(data.comment, 1, 1000);
+    }
+
+    function maxList(limit) {
+      return request.query.limit != null && request.query.limit <= limit;
+    }
+
+    match /users/{uid} {
+      allow get: if isOwner(uid);
+      allow create: if isOwner(uid) && validNewProfile(request.resource.data, uid);
+      allow update: if isOwner(uid) && validProfileUpdate(request.resource.data);
+    }
+
+    match /suggested_locations/{id} {
+      allow get: if isAdmin() || isOwner(resource.data.suggestedBy);
+      allow list: if maxList(100) && (isAdmin() || isOwner(resource.data.suggestedBy));
+      allow create: if signedIn() && validSuggestion(request.resource.data);
+      allow update: if isAdmin() &&
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+                    request.resource.data.status in ['pending', 'approved', 'rejected'];
+      allow delete: if isAdmin();
+    }
+
+    match /location_reviews/{id} {
+      allow get: if signedIn();
+      allow list: if signedIn() && maxList(100);
+      allow create: if signedIn() && validReview(request.resource.data) &&
+                    request.resource.data.createdAt == request.time;
+      allow update: if isOwner(resource.data.userId) && validReview(request.resource.data) &&
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating', 'comment']);
+      allow delete: if isOwner(resource.data.userId) || isAdmin();
+    }
+
+    match /app_feedback/{id} {
+      allow get: if isAdmin() || isOwner(resource.data.userId);
+      allow list: if maxList(30) && (isAdmin() || isOwner(resource.data.userId));
+      allow create: if signedIn() && validFeedback(request.resource.data) &&
+                    request.resource.data.createdAt == request.time;
+      allow update: if isOwner(resource.data.userId) && validFeedback(request.resource.data) &&
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['type', 'comment']);
+      allow delete: if isOwner(resource.data.userId) || isAdmin();
+    }
+
     match /{document=**} {
       allow read, write: if false;
-    }
-
-    match /users/{userId} {
-      allow get: if isSignedIn();
-      allow list: if false; // No direct listing of users for privacy
-      allow create: if isOwner(userId) && isValidUser(request.resource.data);
-      allow update: if isOwner(userId) && 
-                      request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'bio', 'location', 'role', 'updatedAt']) &&
-                      request.resource.data.uid == resource.data.uid;
-    }
-
-    match /suggested_locations/{suggestionId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && 
-                      request.resource.data.status == 'pending' &&
-                      request.resource.data.suggestedBy == request.auth.uid;
-      allow update, delete: if isSignedIn() && 
-                             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
-    }
-
-    match /location_reviews/{reviewId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && isValidReview(request.resource.data);
-      allow update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
-    }
-
-    match /app_feedback/{feedbackId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && isValidFeedback(request.resource.data);
-      allow update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
   }
 }

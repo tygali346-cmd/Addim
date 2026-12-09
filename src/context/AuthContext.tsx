@@ -1,70 +1,64 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { 
-  onAuthStateChanged, 
-  User, 
-  signOut as firebaseSignOut 
-} from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { onAuthStateChanged, type User, signOut as firebaseSignOut } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
   profile: any | null;
-  is2FAVerified: boolean;
-  set2FAVerified: (val: boolean) => void;
   signOut: () => Promise<void>;
-  refreshProfile: () => Promise<void>;
+  refreshProfile: (currentUser?: User | null) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<any | null>(null);
+  const [profileState, setProfileState] = useState<{ uid: string; data: any } | null>(null);
   const [loading, setLoading] = useState(true);
-  const [is2FAVerified, setIs2FAVerified] = useState(false);
+  const latestRead = React.useRef(0);
+  const profile = profileState?.uid === user?.uid ? profileState?.data ?? null : null;
 
-  const refreshProfile = async () => {
-    if (user) {
-      try {
-        const docRef = doc(db, 'users', user.uid);
-        const docSnap = await getDoc(docRef);
-        if (docSnap.exists()) {
-          const data = docSnap.data();
-          setProfile(data);
-          // If 2FA is not enabled, mark as verified automatically
-          if (!data.is2FAEnabled) {
-            setIs2FAVerified(true);
-          }
-        }
-      } catch (error) {
-        console.error("Error fetching profile:", error);
+  const refreshProfile = React.useCallback(async (currentUser = auth.currentUser) => {
+    const request = ++latestRead.current;
+    if (!currentUser) {
+      setProfileState(null);
+      return;
+    }
+    try {
+      const snap = await getDoc(doc(db, 'users', currentUser.uid));
+      if (latestRead.current === request && auth.currentUser?.uid === currentUser.uid) {
+        const { displayName, bio, location, xp, badges, verifiedCount, completedMissions, isVolunteer } = snap.data() ?? {};
+        setProfileState({
+          uid: currentUser.uid,
+          data: snap.exists() ? { displayName, bio, location, xp, badges, verifiedCount, completedMissions, isVolunteer } : null,
+        });
+      }
+    } catch {
+      // Avoid placing profile contents or provider error context in client logs.
+      if (latestRead.current === request && auth.currentUser?.uid === currentUser.uid) {
+        setProfileState(null);
       }
     }
-  };
+  }, []);
 
   useEffect(() => {
+    let active = true;
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
-      if (currentUser) {
-        await refreshProfile();
-      } else {
-        setProfile(null);
-        setIs2FAVerified(false);
-      }
-      setLoading(false);
+      await refreshProfile(currentUser);
+      if (active && auth.currentUser?.uid === currentUser?.uid) setLoading(false);
     });
-    return () => unsubscribe();
-  }, [user]);
-
-  const signOut = async () => {
-    await firebaseSignOut(auth);
-    setIs2FAVerified(false);
-  };
+    return () => {
+      active = false;
+      latestRead.current++;
+      unsubscribe();
+    };
+  }, [refreshProfile]);
 
   return (
-    <AuthContext.Provider value={{ user, loading, profile, is2FAVerified, set2FAVerified: setIs2FAVerified, signOut, refreshProfile }}>
+    <AuthContext.Provider value={{ user, loading, profile, signOut: () => firebaseSignOut(auth), refreshProfile }}>
       {children}
     </AuthContext.Provider>
   );

@@ -61,18 +61,20 @@ import {
   PhoneOff,
   Headphones
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { MapContainer, TileLayer, Marker, Popup, useMap, Tooltip, Polyline, CircleMarker } from 'react-leaflet';
-import MarkerClusterGroup from 'react-leaflet-cluster';
 import L from 'leaflet';
-import 'leaflet-routing-machine';
-import { collection, addDoc, serverTimestamp, doc, updateDoc, increment, arrayUnion, onSnapshot, query, orderBy } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, doc, updateDoc, increment, arrayUnion, onSnapshot, query, orderBy, limit } from 'firebase/firestore';
 import { db } from './lib/firebase';
-import { askGemini } from './geminiService';
+import { askGemini, fetchSpeechAudio } from './geminiService';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AuthModal } from './components/AuthModal';
 import { ProfilePanel } from './components/ProfilePanel';
-import { AccessibilityModal } from './components/AccessibilityModal';
+import { AccessibilityModal, type AccessibilitySettings } from './components/AccessibilityModal';
+import { ModalFrame } from './components/ModalFrame';
+import { PublicInfoPage } from './components/PublicInfoPage';
+import { useLocale } from './i18n';
+import { downloadPrototypePlaces } from './lib/placeExport';
 import { ToastItem, triggerToast } from './lib/toast';
 
 const MAP_LOCATIONS = [
@@ -130,18 +132,66 @@ const MAP_LOCATIONS = [
 
 const customIcon = (color: string) => L.divIcon({
   className: 'custom-div-icon',
-  html: `<div style="width:14px;height:14px;border-radius:50%;background:${color};border:2.5px solid white;box-shadow:0 0 10px ${color}88,0 2px 6px rgba(0,0,0,0.4)"></div>`,
-  iconSize: [14, 14],
-  iconAnchor: [7, 7],
-  popupAnchor: [0, -10]
+  html: `<div class="explorer-pin-hit" aria-hidden="true"><span style="background:${color}"></span></div>`,
+  iconSize: [28, 28],
+  iconAnchor: [14, 14],
+  popupAnchor: [0, -12]
 });
 
-type Panel = 'overview' | 'map' | 'guide' | 'volunteer' | 'jobs' | 'profile';
+const publicPanels = ['partners', 'privacy', 'terms', 'accessibility', 'cookies', 'responsible-ai', 'changelog'] as const;
+type PublicPanel = typeof publicPanels[number];
+type Panel = 'overview' | 'map' | 'guide' | 'volunteer' | 'jobs' | 'profile' | PublicPanel;
+
+function isPublicPanel(value: string | null): value is PublicPanel {
+  return value !== null && publicPanels.some(page => page === value);
+}
+
+const defaultAccessibility: AccessibilitySettings = {
+  fontSize: 100, contrast: 'normal', colorBlindness: 'none', reduceMotion: false, readingFont: false
+};
+function loadAccessibility(): AccessibilitySettings {
+  try {
+    const data = JSON.parse(localStorage.getItem('addim_accessibility_preferences') ?? '{}') ?? {};
+    return {
+      fontSize: data.fontSize === 125 || data.fontSize === 150 ? data.fontSize : 100,
+      contrast: data.contrast === 'high' ? 'high' : 'normal',
+      colorBlindness: ['grayscale', 'protanopia', 'deuteranopia', 'tritanopia'].includes(data.colorBlindness) ? data.colorBlindness : 'none',
+      reduceMotion: data.reduceMotion === true,
+      readingFont: data.readingFont === true
+    };
+  } catch { return defaultAccessibility; }
+}
 
 let isStopped = false;
 
 function AppContent() {
-  const [activePanel, setActivePanel] = useState<Panel>('map');
+  const { language, setLanguage, tr } = useLocale();
+  const [activePanel, setPanelState] = useState<Panel>(() => {
+    const page = new URLSearchParams(window.location.search).get('page');
+    return isPublicPanel(page) ? page : 'map';
+  });
+  function setActivePanel(panel: Panel) {
+    const url = new URL(window.location.href);
+    if (isPublicPanel(panel)) url.searchParams.set('page', panel);
+    else url.searchParams.delete('page');
+    if (url.href !== window.location.href) history.pushState(null, '', url);
+    setPanelState(panel);
+  }
+  useEffect(() => {
+    const handleBack = () => {
+      const page = new URLSearchParams(window.location.search).get('page');
+      setPanelState(isPublicPanel(page) ? page : 'map');
+    };
+    window.addEventListener('popstate', handleBack);
+    return () => window.removeEventListener('popstate', handleBack);
+  }, []);
+  function publicPageLink(page: PublicPanel) {
+    const params = new URLSearchParams(window.location.search);
+    params.set('page', page);
+    params.set('lang', language);
+    return '?' + params.toString();
+  }
+  const mainRef = useRef<HTMLElement>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResponse, setAiResponse] = useState<string | null>(null);
   const [aiInput, setAiInput] = useState('');
@@ -149,13 +199,6 @@ function AppContent() {
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isTtsEnabled, setIsTtsEnabled] = useState(false);
-  
-  // Dynamic AI Persona & User Mood states
-  const [aiTone, setAiTone] = useState<'rəsmi' | 'dostyana' | 'dəstəkləyici'>('rəsmi');
-  const [detectedMood, setDetectedMood] = useState<string>('Sakit / Maraqlı');
-  const [moodHistory, setMoodHistory] = useState<Array<{ tone: 'rəsmi' | 'dostyana' | 'dəstəkləyici'; mood: string; text: string; timestamp: Date }>>([
-    { tone: 'rəsmi', mood: 'Sakit / Maraqlı', text: 'İlk qarşılaşma.', timestamp: new Date() }
-  ]);
   
   // Continuous Live Voice Call Mode
   const [isLiveVoiceMode, setIsLiveVoiceMode] = useState(false);
@@ -174,13 +217,9 @@ function AppContent() {
   
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isAccessibilityModalOpen, setIsAccessibilityModalOpen] = useState(false);
-  const [accSettings, setAccSettings] = useState({
-    fontSize: 100,
-    contrast: 'normal',
-    colorBlindness: 'none'
-  });
+  const [accSettings, setAccSettings] = useState<AccessibilitySettings>(loadAccessibility);
   
-  const { user, profile, is2FAVerified, loading: authLoading } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   useEffect(() => {
@@ -204,51 +243,22 @@ function AppContent() {
     return () => window.removeEventListener('addim-toast', handleToastEvent);
   }, []);
 
-  useEffect(() => {
-    if (user && profile?.is2FAEnabled && !is2FAVerified) {
-      setIsAuthModalOpen(true);
-    }
-  }, [user, profile, is2FAVerified]);
 
   useEffect(() => {
-    // Apply Root Font Size
-    document.documentElement.style.fontSize = accSettings.fontSize === 100 ? '16px' : accSettings.fontSize === 125 ? '18px' : '20px';
-    
-    // Apply Contrast Class
-    if (accSettings.contrast === 'high') {
-      document.body.classList.add('high-contrast');
-    } else {
-      document.body.classList.remove('high-contrast');
-    }
-    
-    // Apply Color Blindness Filter
-    const filter = accSettings.colorBlindness === 'grayscale' ? 'grayscale(1)' : 
-                   accSettings.colorBlindness === 'protanopia' ? 'url(#protanopia-filter)' :
-                   accSettings.colorBlindness === 'deuteranopia' ? 'url(#deuteranopia-filter)' :
-                   accSettings.colorBlindness === 'tritanopia' ? 'url(#tritanopia-filter)' : 'none';
-    document.documentElement.style.filter = filter;
+    try { localStorage.setItem('addim_accessibility_preferences', JSON.stringify(accSettings)); } catch { /* optional persistence */ }
+    const root = document.documentElement;
+    root.style.fontSize = accSettings.fontSize === 100 ? '' : `${accSettings.fontSize}%`;
+    root.classList.toggle('addim-reading-font', accSettings.readingFont);
+    root.classList.toggle('addim-reduce-motion', accSettings.reduceMotion);
+    root.classList.toggle('high-contrast', accSettings.contrast === 'high');
+    root.dataset.colorVision = accSettings.colorBlindness;
+    return () => {
+      root.style.fontSize = '';
+      root.classList.remove('addim-reading-font', 'addim-reduce-motion', 'high-contrast');
+      delete root.dataset.colorVision;
+    };
   }, [accSettings]);
 
-  useEffect(() => {
-    const handleContext = (e: MouseEvent) => e.preventDefault();
-    const handleCopy = (e: ClipboardEvent) => e.preventDefault();
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Prevent Ctrl+C, Ctrl+U, Ctrl+S
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'u' || e.key === 's')) {
-        e.preventDefault();
-      }
-    };
-
-    document.addEventListener('contextmenu', handleContext);
-    document.addEventListener('copy', handleCopy);
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.removeEventListener('contextmenu', handleContext);
-      document.removeEventListener('copy', handleCopy);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, []);
 
   const handleAskAI = async (e?: React.FormEvent, directQuery?: string) => {
     if (e) e.preventDefault();
@@ -271,11 +281,8 @@ function AppContent() {
       jobs: "Məşğulluq və əmək bazarı haqqında."
     };
 
-    const data = await askGemini(queryToSend, contextMap[activePanel as keyof typeof contextMap] || "Ümumi profil sualı.");
+    const data = await askGemini(queryToSend, contextMap[activePanel as keyof typeof contextMap] || "Ümumi profil sualı.", language === 'en' ? 'en' : 'az');
     setAiResponse(data.text);
-    setAiTone(data.tone);
-    setDetectedMood(data.mood);
-    setMoodHistory(prev => [...prev.slice(-3), { tone: data.tone, mood: data.mood, text: queryToSend, timestamp: new Date() }]);
     setAiLoading(false);
 
     // Auto-read aloud if TTS toggle is active
@@ -392,7 +399,7 @@ function AppContent() {
     if (!text || !text.trim()) return;
     
     try {
-      const response = await fetch(`/api/tts?text=${encodeURIComponent(text)}`);
+      const response = await fetchSpeechAudio(text, language === 'en' ? 'en' : 'az');
       if (!response.ok) throw new Error(`TTS xətası: ${response.status}`);
       
       const blob = await response.blob();
@@ -688,12 +695,9 @@ function AppContent() {
     };
 
     try {
-      const data = await askGemini(userSpeech, contextMap[activePanel as keyof typeof contextMap] || "Canlı səsli söhbət rejimi.");
+      const data = await askGemini(userSpeech, contextMap[activePanel as keyof typeof contextMap] || "Canlı səsli söhbət rejimi.", language === 'en' ? 'en' : 'az');
       if (!isLiveVoiceModeRef.current) return;
       setLiveResponse(data.text);
-      setAiTone(data.tone);
-      setDetectedMood(data.mood);
-      setMoodHistory(prev => [...prev.slice(-3), { tone: data.tone, mood: data.mood, text: userSpeech, timestamp: new Date() }]);
       setLiveVoiceStatus('speaking');
       speakLiveResponse(data.text);
     } catch (error) {
@@ -753,16 +757,12 @@ function AppContent() {
   }, []);
 
   return (
-    <div 
-      className={`relative z-10 min-h-screen flex flex-col bg-navy transition-all duration-300 ${accSettings.contrast === 'high' ? 'contrast-125 saturate-150 brightness-110' : ''}`}
-      style={{ 
-        fontSize: accSettings.fontSize === 100 ? '16px' : accSettings.fontSize === 125 ? '18px' : '20px',
-        filter: accSettings.colorBlindness === 'grayscale' ? 'grayscale(1)' : 
-               accSettings.colorBlindness === 'protanopia' ? 'url(#protanopia-filter)' :
-               accSettings.colorBlindness === 'deuteranopia' ? 'url(#deuteranopia-filter)' :
-               accSettings.colorBlindness === 'tritanopia' ? 'url(#tritanopia-filter)' : 'none'
-      }}
-    >
+    <MotionConfig reducedMotion={accSettings.reduceMotion ? 'always' : 'user'}>
+    <div className="relative z-10 min-h-screen flex flex-col bg-navy">
+      <a className="skip-to-content" href="#main-content" onClick={event => {
+        event.preventDefault();
+        mainRef.current?.focus();
+      }}>{tr('Əsas məzmuna keç', 'Skip to main content')}</a>
       {/* Color Blindness SVG Filters */}
       <svg className="hidden">
         <defs>
@@ -784,7 +784,6 @@ function AppContent() {
           <button type="button"
             className="flex min-h-11 items-center gap-2 text-left group cursor-pointer"
             onClick={() => setActivePanel('map')}
-            aria-label="Addım ana səhifəsi"
           >
             <div className="w-[42px] h-[42px] shrink-0 overflow-hidden rounded-xl border border-teal/20 shadow-[0_0_15px_rgba(0,184,169,0.3)] transition-transform group-hover:rotate-6 bg-[#0f172a] relative">
               <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full h-full">
@@ -803,14 +802,17 @@ function AppContent() {
             </div>
             <div>
               <span className="block text-lg md:text-xl font-black tracking-tight leading-none">ADD<span className="text-teal">IM</span></span>
-              <p className="text-[10px] md:text-xs text-muted-blue">Əlçatanlıq Platforması</p>
+              <p className="text-[10px] md:text-xs text-muted-blue">{tr('Əlçatanlıq platforması', 'Accessibility platform')}</p>
+              <span className="sr-only">{tr('Ana səhifəyə keç', 'Go to home')}</span>
             </div>
           </button>
           
-          <div className="md:hidden flex items-center gap-3">
+          <div className="md:hidden flex items-center gap-2">
+            <button type="button" className="a11y-choice" aria-label={tr('EN – English', 'AZ – Azərbaycanca')}
+              onClick={() => setLanguage(language === 'az' ? 'en' : 'az')}>{language === 'az' ? 'EN' : 'AZ'}</button>
             <button 
               onClick={() => setIsAccessibilityModalOpen(true)}
-              type="button" aria-label="Əlçatanlıq ayarları"
+              type="button" aria-label={tr('Əlçatanlıq ayarları', 'Accessibility settings')}
               className="w-11 h-11 rounded-full bg-navy-lighter border border-teal/20 flex items-center justify-center text-teal"
             >
               <Accessibility className="w-4 h-4" />
@@ -818,27 +820,29 @@ function AppContent() {
             <button type="button"
               className="w-11 h-11 rounded-full bg-navy-lighter border border-teal/20 flex items-center justify-center text-teal"
               onClick={() => user ? setActivePanel('profile') : setIsAuthModalOpen(true)}
-              aria-label={user ? "Profil" : "Giriş"}>
+              aria-label={user ? tr('Profil', 'Profile') : tr('Giriş', 'Sign in')}>
               {user ? <UserIcon aria-hidden="true" size={18} /> : <LogIn aria-hidden="true" size={18} />}
             </button>
           </div>
         </div>
         
-        <nav aria-label="Əsas menyu" className="flex gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0 scrollbar-hide no-scrollbar snap-x snap-mandatory">
-          <TabButton active={activePanel === 'map'} onClick={() => setActivePanel('map')} label="Xəritə" />
-          <TabButton active={activePanel === 'overview'} onClick={() => setActivePanel('overview')} label="İcmal və köməkçi" />
-          <TabButton active={activePanel === 'guide'} onClick={() => setActivePanel('guide')} label="Bələdçi" />
-          <TabButton active={activePanel === 'volunteer'} onClick={() => setActivePanel('volunteer')} label="Könüllü" />
-          <TabButton active={activePanel === 'jobs'} onClick={() => setActivePanel('jobs')} label="İş" />
-          {user && <TabButton active={activePanel === 'profile'} onClick={() => setActivePanel('profile')} label="Profil" />}
+        <nav aria-label={tr('Əsas menyu', 'Main navigation')} className="flex gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0 scrollbar-hide no-scrollbar snap-x snap-mandatory">
+          <TabButton active={activePanel === 'map'} onClick={() => setActivePanel('map')} label={tr('Xəritə', 'Map')} />
+          <TabButton active={activePanel === 'overview'} onClick={() => setActivePanel('overview')} label={tr('İcmal və köməkçi', 'Overview and assistant')} />
+          <TabButton active={activePanel === 'guide'} onClick={() => setActivePanel('guide')} label={tr('Bələdçi', 'Service guide')} />
+          <TabButton active={activePanel === 'volunteer'} onClick={() => setActivePanel('volunteer')} label={tr('Könüllü', 'Volunteer')} />
+          <TabButton active={activePanel === 'jobs'} onClick={() => setActivePanel('jobs')} label={tr('İş', 'Jobs')} />
+          {user && <TabButton active={activePanel === 'profile'} onClick={() => setActivePanel('profile')} label={tr('Profil', 'Profile')} />}
         </nav>
         
-        <div className="hidden md:flex items-center gap-4">
+        <div className="hidden md:flex items-center gap-2">
+          <button type="button" className="a11y-choice" aria-label={tr('EN – English', 'AZ – Azərbaycanca')}
+              onClick={() => setLanguage(language === 'az' ? 'en' : 'az')}>{language === 'az' ? 'EN' : 'AZ'}</button>
           <button 
             onClick={() => setIsAccessibilityModalOpen(true)}
             className="w-10 h-10 rounded-full bg-navy-lighter border border-teal/20 flex items-center justify-center text-teal hover:bg-teal/10 transition-all group relative"
-            aria-label="Əlçatanlıq ayarları"
-            title="Əlçatanlıq Ayarları"
+            aria-label={tr("Əlçatanlıq ayarları", "Accessibility settings")}
+            title={tr('Əlçatanlıq ayarları', 'Accessibility settings')}
           >
             <Accessibility className="w-5 h-5 group-hover:scale-110 transition-transform" />
             <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-teal rounded-full border border-navy animate-pulse" />
@@ -848,15 +852,11 @@ function AppContent() {
             <div className="relative group">
               <button 
                 onClick={() => setActivePanel('profile')}
+                aria-label={tr('Profil', 'Profile')}
                 className={`w-9 h-9 rounded-full bg-gradient-to-br from-teal to-orange flex items-center justify-center text-white font-black text-xs border-2 transition-all ${activePanel === 'profile' ? 'border-white scale-110' : 'border-teal/20 hover:scale-105'}`}
               >
-                <UserIcon className="w-5 h-5" />
+                <UserIcon className="w-5 h-5" aria-hidden="true" />
               </button>
-              {profile?.is2FAEnabled && (
-                <div className="absolute -top-1 -right-1 w-4 h-4 bg-navy rounded-full border border-teal flex items-center justify-center">
-                  <ShieldCheck className="w-2.5 h-2.5 text-teal" />
-                </div>
-              )}
             </div>
           ) : (
             <button 
@@ -864,7 +864,7 @@ function AppContent() {
               className="flex items-center gap-2 px-4 py-2 bg-teal text-navy rounded-lg font-exo font-black text-[10px] tracking-widest uppercase hover:scale-105 transition-transform"
             >
               <LogIn className="w-4 h-4" />
-              Giriş
+              {tr('Giriş', 'Sign in')}
             </button>
           )}
         </div>
@@ -882,7 +882,7 @@ function AppContent() {
       </AnimatePresence>
 
       {/* MAIN CONTENT AREA */}
-      <main className="flex-grow p-4 md:p-6 relative overflow-y-auto z-20">
+      <main id="main-content" tabIndex={-1} ref={mainRef} className="flex-grow p-4 md:p-6 relative overflow-y-auto z-20">
         <AnimatePresence mode="wait">
           {activePanel === 'overview' && (
             <motion.div 
@@ -989,22 +989,6 @@ function AppContent() {
                           </span>
                         </div>
 
-                        {/* Live CALL Mood and Personaj indicator */}
-                        <div className="flex flex-wrap items-center justify-center gap-1.5 shrink-0 select-none pb-1 animate-pulse">
-                          <span className={`px-2 py-0.5 rounded text-[8px] font-black tracking-wider shadow-sm border ${
-                            aiTone === 'dostyana' 
-                              ? 'bg-teal/20 text-teal border-teal/40'
-                              : aiTone === 'dəstəkləyici'
-                                ? 'bg-purple/20 text-purple border-purple/40'
-                                : 'bg-orange/20 text-orange border-orange/40'
-                          }`}>
-                            {aiTone === 'dostyana' ? '🤝 DOSTYANA REJİM' : aiTone === 'dəstəkləyici' ? '💜 DƏSTƏKLƏYİCİ REJİM' : '🏛️ RƏSMİ REJİM'}
-                          </span>
-                          <span className="text-white-soft/25 text-[8px]">•</span>
-                          <span className="text-[8px] font-bold text-muted-blue whitespace-nowrap">
-                            Hiss edilən: "{detectedMood}"
-                          </span>
-                        </div>
                       </div>
 
                       {/* Transcripts in Call */}
@@ -1077,24 +1061,10 @@ function AppContent() {
 
                       {/* Active Persona Indicator for Normal Text Assistant */}
                       <div className="flex flex-wrap items-center gap-1.5 mb-3 px-2.5 py-1.5 bg-navy/60 rounded-lg border border-white/5 text-[9px] w-full select-none">
-                        <span className="text-[8px] font-black text-muted-blue uppercase">ANALİZ:</span>
-                        <span className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider ${
-                          aiTone === 'dostyana' 
-                            ? 'bg-teal/20 text-teal border border-teal/20'
-                            : aiTone === 'dəstəkləyici'
-                              ? 'bg-purple/20 text-purple border border-purple/20'
-                              : 'bg-orange/20 text-orange border border-orange/20'
-                        }`}>
-                          {aiTone === 'dostyana' ? '🤝 DOSTYANA' : aiTone === 'dəstəkləyici' ? '💜 DƏSTƏKLƏYİCİ' : '🏛️ RƏSMİ'}
-                        </span>
-                        <span className="text-white-soft/10 text-[8px]">•</span>
-                        <span className="text-[8.5px] text-teal-bright">
-                          Səs tonu / Əhval: <span className="font-bold text-white-soft">"{detectedMood}"</span>
-                        </span>
                       </div>
                       
                       <div className="flex items-start justify-between gap-3 text-xs leading-relaxed text-white-soft/80 px-2 border-l-2 border-teal/40 mb-4 h-fit max-h-[160px] overflow-y-auto">
-                        <div className="space-y-1.5 flex-grow pr-1">
+                        <div className="space-y-1.5 flex-grow pr-1" aria-live="polite">
                           {aiLastQuery && (
                             <div className="text-[9px] font-black text-teal/60 uppercase tracking-widest mb-1.5">
                               Sualınız: <span className="text-white-soft italic normal-case font-medium font-sans">"{aiLastQuery}"</span>
@@ -1133,84 +1103,12 @@ function AppContent() {
                         )}
                       </div>
                       
-                      {/* Cari Danışıq Tərzi və Emosional Əlaqələr Xülasəsi Qutusu */}
-                      <div className="mb-4 bg-navy/60 border border-white/5 rounded-lg p-2.5 text-[10px] space-y-2">
-                        <div className="flex items-center justify-between text-[8px] font-black text-teal uppercase tracking-wider pb-1.5 border-b border-white/5">
-                          <span>🔮 EMOSİONAL ƏLAQƏ PANELİ</span>
-                          <span className="text-white-soft/40 lowercase font-medium">real-time sync</span>
-                        </div>
-                        
-                        <div className="grid grid-cols-2 gap-2">
-                          <div className="bg-navy/70 p-2 rounded border border-white/5">
-                            <span className="text-muted-blue text-[8px] font-black uppercase block mb-1">Cari Danışıq Tərzi:</span>
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-sm select-none">
-                                {aiTone === 'dostyana' ? '🤝' : aiTone === 'dəstəkləyici' ? '💜' : '🏛️'}
-                              </span>
-                              <div>
-                                <span className={`font-extrabold block text-[9px] uppercase tracking-wide ${
-                                  aiTone === 'dostyana' ? 'text-teal' : aiTone === 'dəstəkləyici' ? 'text-purple' : 'text-orange'
-                                }`}>
-                                  {aiTone === 'dostyana' ? 'Dostyana' : aiTone === 'dəstəkləyici' ? 'Dəstəkləyici' : 'Rəsmi'}
-                                </span>
-                                <span className="text-[8px] text-white-soft/60 block leading-tight">
-                                  {aiTone === 'dostyana' 
-                                    ? 'Fərdi və səmimi.' 
-                                    : aiTone === 'dəstəkləyici' 
-                                      ? 'Empatik və qayğıkeş.' 
-                                      : 'Dəqiq və məsuliyyətli.'}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                          
-                          <div className="bg-navy/70 p-2 rounded border border-white/5 flex flex-col justify-between">
-                            <div>
-                              <span className="text-muted-blue text-[8px] font-black uppercase block mb-1">Əhval tərəqqisi:</span>
-                              <div className="flex flex-wrap items-center gap-1 leading-none">
-                                {moodHistory.map((item, idx) => (
-                                  <React.Fragment key={idx}>
-                                    {idx > 0 && <span className="text-white-soft/20 text-[7px]">→</span>}
-                                    <span 
-                                      className={`px-1 py-0.5 rounded-[3px] text-[7.5px] font-bold ${
-                                        item.tone === 'dostyana' 
-                                          ? 'bg-teal/10 text-teal-bright border border-teal/20' 
-                                          : item.tone === 'dəstəkləyici' 
-                                            ? 'bg-purple/10 text-purple border border-purple/20' 
-                                            : 'bg-orange/10 text-orange border border-orange/20'
-                                      }`}
-                                      title={`Sual: "${item.text}"`}
-                                    >
-                                      {item.mood.split('/')[0].trim()}
-                                    </span>
-                                  </React.Fragment>
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
+                      <p className="mb-2 text-sm text-muted-blue">{tr('Cavablar süni intellektlə hazırlanır və səhv ola bilər. Şəxsi və sağlamlıq məlumatlarını paylaşmayın.', 'AI responses can be wrong. Do not share personal or health information.')}</p>
 
-                        {moodHistory.length >= 1 && (
-                          <div className="text-[8.5px] text-white-soft/70 leading-relaxed bg-navy/30 px-2 py-1.5 rounded border-l-2 border-teal-bright/40">
-                            <strong>Emosional Xülasə:</strong>{' '}
-                            {(() => {
-                              const recentMoods = moodHistory.map(h => h.mood.toLowerCase());
-                              const list = recentMoods.join(', ');
-                              if (aiTone === 'dəstəkləyici') {
-                                return "İstifadəçinin müraciətində kədər, çətinlik və ya fiziki əngəldən yaranan sıxıntı hiss olunur. AI tam empathetic yanaşaraq ruhlandırıcı və qayğıkeş dildə səmimi kömək təklif edir.";
-                              }
-                              if (aiTone === 'dostyana') {
-                                return "İstifadəçi ilə qeyri-formal, müsbət və fərdi səmimi münasibət qurulmuşdur. Söhbət mehriban, qayğısız dostyana tonda davam edir.";
-                              }
-                              return "Dəqiq, ciddi və faydalı məlumat mübadiləsi aparılır. ADDIM köməkçisi platformanın rəsmi, dəqiqlik nümayiş etdirən qaydalarına uyğun bələdçilik göstərir.";
-                            })()}
-                          </div>
-                        )}
-                      </div>
-                      
                       <form onSubmit={(e) => handleAskAI(e)} className="flex gap-2">
                         <input 
                           type="text" 
+                          aria-label={tr('Köməkçiyə sual ver', 'Ask the assistant')}
                           value={aiInput}
                           onChange={(e) => setAiInput(e.target.value)}
                           disabled={aiLoading || isListening}
@@ -1237,7 +1135,8 @@ function AppContent() {
                           <Mic className="w-4 h-4" />
                         </button>
                         <button 
-                          type="submit" 
+                          type="submit"
+                          aria-label={tr("Sualı göndər", "Send question")}
                           disabled={aiLoading || isListening || !aiInput.trim()}
                           className="p-2 bg-teal text-navy rounded-lg hover:scale-105 active:scale-95 transition-all shrink-0 cursor-pointer disabled:opacity-30 disabled:hover:scale-100"
                         >
@@ -1253,7 +1152,7 @@ function AppContent() {
               <section className="md:col-span-3 flex flex-col gap-4 order-4 md:order-3">
                 <div className="card-dense">
                   <div className="flex justify-between items-center mb-4">
-                     <h3 className="label-xs">Yaxınlıqda Könüllülər</h3>
+                     <h3 className="label-xs">Nümunə könüllü profilləri</h3>
                      <span className="text-[10px] text-teal font-bold tracking-tight">+24</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-2 md:gap-3">
@@ -1267,8 +1166,8 @@ function AppContent() {
 
                 <div className="card-dense">
                   <div className="flex justify-between items-center mb-4">
-                     <h3 className="label-xs">Son İş Elanları</h3>
-                     <span className="text-[10px] text-orange font-bold font-exo italic uppercase">YENİ</span>
+                     <h3 className="label-xs">Nümunə iş elanları</h3>
+                     <span className="text-[10px] text-orange font-bold font-exo italic uppercase">DEMO</span>
                   </div>
                   <div className="space-y-2 md:space-y-3">
                     <DenseJobItem title="Məlumat Mərkəzi" company="Kapital Bank" />
@@ -1281,11 +1180,8 @@ function AppContent() {
           )}
 
           {activePanel !== 'overview' && (
-            <motion.div 
+            <div
               key={activePanel}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
               className={activePanel === 'map' ? "max-w-[1250px] mx-auto pb-8" : "max-w-5xl mx-auto pb-10"}
             >
               {activePanel === 'map' && <MapPanel isAuthModalOpen={isAuthModalOpen} setIsAuthModalOpen={setIsAuthModalOpen} />}
@@ -1293,7 +1189,8 @@ function AppContent() {
               {activePanel === 'volunteer' && <VolunteerPanel />}
               {activePanel === 'jobs' && <JobsPanel />}
               {activePanel === 'profile' && <ProfilePanel />}
-            </motion.div>
+              {isPublicPanel(activePanel) && <PublicInfoPage page={activePanel} />}
+            </div>
           )}
         </AnimatePresence>
 
@@ -1323,9 +1220,10 @@ function AppContent() {
                     <h4 className={`text-[10px] font-black uppercase tracking-widest leading-none mb-1.5 ${colors.titleColor}`}>
                       {toast.title || "Yenilik"}
                     </h4>
-                    <p className="text-xs font-bold text-white leading-relaxed">{toast.message}</p>
+                    <p role="status" className="text-xs font-bold text-white leading-relaxed">{toast.message}</p>
                   </div>
                   <button
+                    aria-label={tr("Bildirişi bağla", "Dismiss notification")}
                     onClick={() => setToasts(prev => prev.filter(t => t.id !== toast.id))}
                     className="text-white/40 hover:text-white transition-colors shrink-0 p-1"
                   >
@@ -1338,9 +1236,28 @@ function AppContent() {
         </div>
       </main>
 
+      <footer className="site-footer">
+        <p>{tr('Addım · sınaq mərhələsində olan əlçatanlıq platforması', 'Addım · accessibility platform prototype')}</p>
+        <nav aria-label={tr('Layihə haqqında', 'About the project')}>
+          {([
+            ['partners', tr('Tərəfdaşlar və maliyyə dəstəkçiləri', 'Partners and funders')],
+            ['privacy', tr('Məxfilik', 'Privacy')], ['terms', tr('İstifadə şərtləri', 'Terms')],
+            ['accessibility', tr('Əlçatanlıq bəyanatı', 'Accessibility statement')],
+            ['cookies', tr('Kukilər', 'Cookies')], ['responsible-ai', tr('Məsuliyyətli Sİ', 'Responsible AI')],
+            ['changelog', tr('Dəyişikliklər', 'Changelog')]
+          ] as const).map(([page, label]) => (
+            <a key={page} href={publicPageLink(page)} aria-current={activePanel === page ? 'page' : undefined}
+              onClick={event => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                event.preventDefault(); setActivePanel(page); requestAnimationFrame(() => { mainRef.current?.focus(); });
+              } }}>{label}</a>
+          ))}
+        </nav>
+      </footer>
+
       {/* Visual Footer Decor */}
       <div className="h-1 bg-gradient-to-r from-transparent via-teal to-transparent opacity-20 shrink-0"></div>
     </div>
+    </MotionConfig>
   );
 }
 
@@ -1474,9 +1391,14 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
   const { user, profile, refreshProfile } = useAuth();
   
   const [allReviews, setAllReviews] = useState<any[]>([]);
+  const [reviewError, setReviewError] = useState(false);
+  const { language, tr, formatNumber } = useLocale();
 
   useEffect(() => {
-    const q = query(collection(db, 'location_reviews'), orderBy('createdAt', 'desc'));
+    setAllReviews([]);
+    setReviewError(false);
+    if (!user) return;
+    const q = query(collection(db, 'location_reviews'), orderBy('createdAt', 'desc'), limit(100));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const list: any[] = [];
       snapshot.forEach((doc) => {
@@ -1484,10 +1406,11 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
       });
       setAllReviews(list);
     }, (error) => {
-      console.error("Failed to load location reviews:", error);
+      setReviewError(true);
+      console.error("Failed to load location reviews:", error.code);
     });
     return () => unsubscribe();
-  }, []);
+  }, [user]);
 
   // Local storage for map locations and verifications
   const [mapLocations, setMapLocations] = useState(() => {
@@ -1520,10 +1443,8 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
   });
 
   const [mobileView, setMobileView] = useState<'list' | 'map'>('map');
-  const [english, setEnglish] = useState(false);
   const mapRef = useRef<HTMLDivElement>(null);
   const navTitleRef = useRef<HTMLHeadingElement>(null);
-  const tr = (az: string, en: string) => english ? en : az;
   const features = [
     { id: 'rampa', label: tr('Rampa', 'Ramp') },
     { id: 'lift', label: tr('Lift', 'Elevator') },
@@ -1531,7 +1452,7 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
     { id: 'parking', label: tr('Parkinq', 'Parking') }
   ];
   const placeName = (loc: { id: number; name: string }) =>
-    english && loc.id === 1 ? 'Baku State University' : loc.name;
+    language === 'en' && loc.id === 1 ? 'Baku State University' : loc.name;
   const [navMode, setNavMode] = useState(false);
   const [navTarget, setNavTarget] = useState<any>(null);
   const [transportMode, setTransportMode] = useState<'walking' | 'car' | 'public'>('walking');
@@ -1676,10 +1597,8 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
   };
 
   return (
-    <motion.div 
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="map-explorer" lang={english ? "en" : "az"}
+    <motion.div
+      className="map-explorer" lang={language}
     >
       <AnimatePresence>
         {showNotif && (
@@ -1696,9 +1615,7 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
 
       <section className="explorer-intro" aria-labelledby="map-heading">
         <div className="explorer-topline">
-          <span><MapPin aria-hidden="true" size={16} /> {tr('Bakı · əlçatanlıq xəritəsi', 'Baku · accessibility map')}</span>
-          <button type="button" className="explorer-quiet" onClick={() => setEnglish(!english)}
-            aria-label={tr('English map demo', 'Azərbaycanca xəritə')}>{english ? 'AZ' : 'EN'}</button>
+          <span><MapPin aria-hidden="true" size={16} /> {tr('Bakı · nümunə məlumatlı xəritə', 'Baku · map with sample data')}</span>
         </div>
         <h1 id="map-heading">{tr('Hara getmək istəyirsən?', 'Where would you like to go?')}</h1>
         <p>{tr('Getməzdən əvvəl rampa, lift və başqa imkanlar barədə ilkin məlumatı tap.', 'Find preliminary information on ramps, elevators and other access features before you go.')}</p>
@@ -1721,6 +1638,8 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
             <Plus size={17} aria-hidden="true" />{tr('Məkan təklif et', 'Suggest a place')}
           </button>
         </div>
+        <p className="mt-3">{tr('Addım əlilliyi olan şəxslərə və dəstəyə ehtiyacı olan insanlara məkanları və xidmətləri tapmağa kömək edən prototipdir.', 'Addım is a prototype to help people with disabilities and other access needs find places and services.')}</p>
+        {reviewError && <p role="status">{tr('Rəylər yüklənmədi. Məkan siyahısı açıqdır.', 'Reviews could not load. The place list is available.')}</p>}
         {isOffline && <p role="status">{tr('Oflayn: xəritə fonu yüklənməyə bilər.', 'Offline: map tiles may not load.')}</p>}
       </section>
       <div className="explorer-switch" role="group" aria-label={tr('Nəticələrin görünüşü', 'Results view')}>
@@ -1731,7 +1650,7 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
         <div className="explorer-results" aria-label={tr('Məkan nəticələri', 'Place results')}>
           <div className="explorer-results-heading">
             <h3>{tr('Məkanlar', 'Places')}</h3>
-            <span role="status">{visibleLocations.length} {tr('nəticə', 'results')}</span>
+            <span role="status">{formatNumber(visibleLocations.length)} {tr('nəticə', visibleLocations.length === 1 ? 'result' : 'results')}</span>
           </div>
           <p className="explorer-disclaimer">{tr('Məkanlar ilkin məlumatla göstərilir. Giriş imkanlarını getməzdən əvvəl məkanla dəqiqləşdir.', 'Listings are preliminary. Confirm access with the venue before travelling.')}</p>
           <div className="explorer-result-list">
@@ -1785,7 +1704,7 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
                   <p className="text-sm text-muted-blue">{tr('Xətt nümunə başlanğıc nöqtəsini məkanla birləşdirir. Bu, yoxlanmış maneəsiz marşrut deyil.', 'The line connects an example starting point to this place. It is not a verified accessible route.')}</p>
                 </motion.div>
               ) : (
-                <motion.div key="list" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                <motion.div key="list">
                   {visibleLocations.length > 0 ? (
                     visibleLocations.map(loc => (
                       <article key={loc.id} className="explorer-card" data-selected={selectedLoc?.id === loc.id}>
@@ -1803,10 +1722,10 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
                         <p className="explorer-meta">{tr('Son yerində yoxlama: təsdiqlənməyib', 'Last on-site check: not verified')}</p>
                         {loc.id === 1 && <a className="explorer-source" href="https://bdu.info.az/universitet/kampus" target="_blank" rel="noreferrer">{tr('Ünvan: BDU-nun rəsmi saytı', 'Address source: BSU website')}</a>}
                         <div className="explorer-card-actions">
-                          <button type="button" className="explorer-primary" onClick={() => handleStartNav(loc)}>
+                          <button type="button" className="explorer-primary" aria-label={tr('İstiqamətə bax: ', 'View directions: ') + placeName(loc)} onClick={() => handleStartNav(loc)}>
                             <Navigation size={17} aria-hidden="true" />{tr('İstiqamətə bax', 'View directions')}
                           </button>
-                          <button type="button" className="explorer-quiet" onClick={() => {
+                          <button type="button" className="explorer-quiet" aria-label={tr('Xəritədə göstər: ', 'Show on map: ') + placeName(loc)} onClick={() => {
                             setSelectedLoc(loc); setMobileView('map');
                             requestAnimationFrame(() => { mapRef.current?.focus({ preventScroll: true }); mapRef.current?.scrollIntoView({ block: 'nearest' }); });
                           }}>
@@ -1889,6 +1808,15 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
         </div>
       </div>
 
+      <details className="explorer-export">
+        <summary>{tr('Nümunə məlumatını endir', 'Download sample data')}</summary>
+        <p className="explorer-disclaimer">{tr('Bu fayllar yoxlanmamış demo qeydləridir; şəxsi məlumat daxil deyil.', 'These files contain unverified demo records and no personal data.')}</p>
+        <div className="explorer-card-actions">
+          <button type="button" className="explorer-quiet" onClick={() => downloadPrototypePlaces('csv', MAP_LOCATIONS)}>CSV</button>
+          <button type="button" className="explorer-quiet" onClick={() => downloadPrototypePlaces('geojson', MAP_LOCATIONS)}>GeoJSON</button>
+        </div>
+      </details>
+
       <AnimatePresence>
         {isSuggestModalOpen && <SuggestLocationModal onClose={() => setIsSuggestModalOpen(false)} />}
       </AnimatePresence>
@@ -1898,6 +1826,7 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
 
 function SuggestLocationModal({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
+  const { tr } = useLocale();
   const [formData, setFormData] = useState({
     name: '',
     addr: '',
@@ -1914,21 +1843,28 @@ function SuggestLocationModal({ onClose }: { onClose: () => void }) {
       return;
     }
     
+    const name = formData.name.trim();
+    const addr = formData.addr.trim();
+    if (!name || name.length > 120 || !addr || addr.length > 240) {
+      setError(tr('Məkan adı və ünvanı tələb olunur (ən çox 120 və 240 simvol).', 'A place name and address are required (120 and 240 characters maximum).'));
+      return;
+    }
     setIsSubmitting(true);
     setError(null);
 
     try {
       await addDoc(collection(db, 'suggested_locations'), {
         ...formData,
+        name, addr,
         status: 'pending',
         suggestedBy: user.uid,
         createdAt: serverTimestamp()
       });
       setIsSuccess(true);
-      setTimeout(onClose, 2500);
+
     } catch (err: any) {
       console.error("Suggestion error:", err);
-      setError("Xəta baş verdi. Yenidən cəhd edin.");
+      setError(tr("Təklif göndərilmədi. Yenidən yoxlayın.", "The suggestion could not be sent. Try again."));
     } finally {
       setIsSubmitting(false);
     }
@@ -1944,90 +1880,83 @@ function SuggestLocationModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <motion.div 
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[2000] bg-navy/90 backdrop-blur-md flex items-center justify-center p-4"
-    >
-      <motion.div 
-        initial={{ scale: 0.9, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        className="card max-w-lg w-full relative overflow-hidden"
-      >
-        <button onClick={onClose} className="absolute top-4 right-4 text-muted-blue hover:text-white"><X className="w-5 h-5"/></button>
-        
+    <ModalFrame onClose={onClose} label={tr('Məkan təklif et', 'Suggest a place')} className="max-w-lg">
+        <button type="button" autoFocus onClick={onClose} aria-label={tr('Bağla', 'Close')}
+          className="absolute top-4 right-4 a11y-choice"><X aria-hidden="true" size={18} /></button>
+
         {isSuccess ? (
-          <div className="py-20 text-center animate-in fade-in zoom-in duration-500">
+          <div role="status" className="py-14 text-center animate-in fade-in zoom-in duration-500">
             <div className="w-20 h-20 bg-teal/20 rounded-full flex items-center justify-center mx-auto mb-6">
               <CheckCircle2 className="w-10 h-10 text-teal" />
             </div>
-            <h3 className="font-exo font-black text-2xl text-white mb-2">Təşəkkür edirik!</h3>
-            <p className="text-muted-blue text-sm">Məkan modulyasiyaya göndərildi. Təsdiqləndikdən sonra xəritədə görünəcək.</p>
+            <h3 className="font-exo font-black text-2xl text-white mb-2">{tr('Təşəkkür edirik!', 'Thank you!')}</h3>
+            <p className="text-muted-blue text-sm">{tr('Təklif baxılmaq üçün göndərildi. Bu, yerində yoxlama deyil.', 'Your suggestion was submitted for review. This does not verify the venue on site.')}</p>
           </div>
         ) : (
           <>
             <h2 className="font-exo font-black text-2xl mb-2 flex items-center gap-3">
-              <Plus className="w-6 h-6 text-orange" /> Yeni Məkan Təklif Et
+              <Plus className="w-6 h-6 text-orange" /> {tr('Məkan təklif et', 'Suggest a place')}
             </h2>
-            <p className="text-xs text-muted-blue mb-8 uppercase tracking-widest font-black">MODERASİYA MƏRHƏLƏSİ</p>
+            <p className="text-xs text-muted-blue mb-8 uppercase tracking-widest font-black">{tr('Yalnız ictimai məkan məlumatı paylaşın.', 'Share public venue details only.')}</p>
             
-            <form onSubmit={handleSubmit} className="space-y-6">
-              {error && <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-500 text-[10px] uppercase font-black text-center rounded-xl">{error}</div>}
-              {!user && <div className="p-3 bg-orange-500/10 border border-orange-500/20 text-orange-500 text-[10px] uppercase font-black text-center rounded-xl">Məkan əlavə etmək üçün daxil olmalısınız</div>}
+            <form onSubmit={handleSubmit} className="space-y-6" aria-busy={isSubmitting}>
+              {error && <div role="alert" className="p-3 bg-red-500/10 border border-red-500/20 text-red-500 text-[10px] uppercase font-black text-center rounded-xl">{error}</div>}
+              {!user && <div className="p-3 bg-orange-500/10 border border-orange-500/20 text-orange-500 text-[10px] uppercase font-black text-center rounded-xl">{tr('Məkan təklif etmək üçün daxil olun.', 'Sign in to suggest a place.')}</div>}
               
               <div className="space-y-2">
-                <label className="text-[10px] font-black text-muted-blue uppercase tracking-widest">Məkanın Adı</label>
+                <label htmlFor="suggest-name" className="text-[10px] font-black text-muted-blue uppercase tracking-widest">{tr('Məkanın Adı','Place name')} </label>
                 <input 
+                  id="suggest-name" maxLength={120}
                   required
                   type="text" 
                   className="input-field" 
-                  placeholder="Məsələn: Nizami Gəncəvi Muzeyi"
+                  placeholder={tr("Məsələn: Nizami Gəncəvi Muzeyi", "Example: Nizami Ganjavi Museum")}
                   value={formData.name}
                   onChange={e => setFormData({ ...formData, name: e.target.value })}
                 />
               </div>
 
               <div className="space-y-2">
-                <label className="text-[10px] font-black text-muted-blue uppercase tracking-widest">Tam Ünvan</label>
+                <label htmlFor="suggest-address" className="text-[10px] font-black text-muted-blue uppercase tracking-widest">{tr('Tam Ünvan','Street address')} </label>
                 <input 
+                  id="suggest-address" maxLength={240}
                   required
                   type="text" 
                   className="input-field" 
-                  placeholder="Küçə, bina, rayon..."
+                  placeholder={tr("Küçə, bina, rayon", "Street, building, district")}
                   value={formData.addr}
                   onChange={e => setFormData({ ...formData, addr: e.target.value })}
                 />
               </div>
 
-              <div className="space-y-2">
-                <label className="text-[10px] font-black text-muted-blue uppercase tracking-widest">Əlçatanlıq Xüsusiyyətləri</label>
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-bold">{tr('Əlçatanlıq xüsusiyyətləri', 'Accessibility features')}</legend>
                 <div className="grid grid-cols-2 gap-2">
-                  {['rampa', 'lift', 'wc', 'parking'].map(f => (
+                  {[['rampa', tr('Rampa','Ramp')], ['lift',tr('Lift','Elevator')], ['wc',tr('Əlçatan WC','Accessible restroom')], ['parking',tr('Parkinq','Parking')]].map(([f,label]) => (
                     <button 
                       type="button"
                       key={f}
+                      aria-pressed={formData.features.includes(f)}
                       onClick={() => toggleFeature(f)}
                       className={`p-3 rounded-xl border text-left flex items-center gap-3 transition-all
                         ${formData.features.includes(f) ? 'bg-orange/10 border-orange text-orange' : 'bg-navy-light/40 border-white/5 text-muted-blue'}`}
                     >
-                      <span className="text-[10px] font-black uppercase tracking-tight">{f}</span>
+                      <span className="text-[10px] font-black uppercase tracking-tight">{label}</span>
                     </button>
                   ))}
                 </div>
-              </div>
+              </fieldset>
 
               <button 
-                disabled={isSubmitting}
+                type="submit" disabled={isSubmitting || !user}
                 className="btn-orange w-full py-4 text-xs font-black uppercase tracking-widest shadow-xl shadow-orange/20"
               >
-                {isSubmitting ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : 'TƏKLİFİ GÖNDƏR'}
+                {isSubmitting ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : tr('Təklifi göndər', 'Send suggestion')}
               </button>
             </form>
           </>
         )}
-      </motion.div>
-    </motion.div>
+    </ModalFrame>
   );
 }
 
@@ -2070,63 +1999,34 @@ function LegendItem({ color, label }: { color: string, label: string }) {
 }
 
 function GuidePanel() {
-  const [selectedVideo, setSelectedVideo] = useState<any>(null);
+  const { tr } = useLocale();
 
   const guides = [
-    { title: 'Təhsil Müəssisələri', desc: 'Universitet və məktəblərin əlçatımlılıq standartları.', icon: <BookOpen />, status: 'updated' },
-    { title: 'Səhiyyə Xidmətləri', desc: 'Xəstəxanalar üçün xüsusi növbə və giriş qaydaları.', icon: <Building />, status: 'new' },
-    { title: 'Nəqliyyat Bələdçisi', desc: 'İctimai nəqliyyatda güzəştlər və xüsusi servislar.', icon: <MapPin />, status: 'available' },
-    { title: 'Hüquqi Dəstək', desc: 'Əlillik dərəcəsinin təyini və hüquqlarınız.', icon: <Users />, status: 'available' },
+    { title: tr('Təhsil Müəssisələri', 'Education venues'), desc: tr('Universitet və məktəblərin əlçatımlılıq standartları.', 'Accessibility at schools and universities.'), icon: <BookOpen />, status: 'updated' },
+    { title: tr('Səhiyyə Xidmətləri', 'Health services'), desc: tr('Xəstəxanalar üçün xüsusi növbə və giriş qaydaları.', 'Access and booking at healthcare facilities.'), icon: <Building />, status: 'new' },
+    { title: tr('Nəqliyyat Bələdçisi', 'Transport guide'), desc: tr('İctimai nəqliyyatda güzəştlər və xüsusi servislar.', 'Public transport concessions and assistance.'), icon: <MapPin />, status: 'available' },
+    { title: tr('Hüquqi Dəstək', 'Legal support'), desc: tr('Əlillik dərəcəsinin təyini və hüquqlarınız.', 'Disability assessment and rights.'), icon: <Users />, status: 'available' },
   ];
 
-  const videoTutorials = [
-    { 
-      id: 1, 
-      title: 'İctimai Nəqliyyatda Maneəsiz Hərəkət', 
-      desc: 'Avtobus və metrolarda rampa mexanizmlərinin işlədilməsi haqqında vizual təlimat.', 
-      thumbnail: 'https://picsum.photos/seed/subway/400/225', 
-      url: 'https://vjs.zencdn.net/v/oceans.mp4' 
-    },
-    { 
-      id: 2, 
-      title: 'Rəqəmsal Əlçatımlılıq Texnologiyaları', 
-      desc: 'Smartfonlarda "TalkBack" və "VoiceOver" funksiyalarının aktivləşdirilməsi.', 
-      thumbnail: 'https://picsum.photos/seed/accessibility/400/225', 
-      url: 'https://media.w3.org/2010/05/sintel/trailer.mp4' 
-    },
-    { 
-      id: 3, 
-      title: 'Könüllü ilə Ünsiyyət Qaydaları', 
-      desc: 'Eşitmə və görmə məhdudiyyətli şəxslərlə düzgün kommunikasiya etikası.', 
-      thumbnail: 'https://picsum.photos/seed/volunteer-help/400/225', 
-      url: 'https://www.w3schools.com/html/mov_bbb.mp4' 
-    }
-  ];
 
   const assistiveFeatures = [
     { 
-      title: 'Ekran Oxuyucuları (Screen Readers)', 
-      desc: 'Görmə məhdudiyyətli istifadəçilər üçün mətni səsə çevirən texnologiyalar (NVDA, JAWS, VoiceOver).', 
+      title: tr('Ekran Oxuyucuları (Screen Readers)', 'Screen readers'),
+      desc: tr('Görmə məhdudiyyətli istifadəçilər üçün mətni səsə çevirən texnologiyalar (NVDA, JAWS, VoiceOver).', 'Tools such as NVDA, JAWS and VoiceOver that read screen content aloud.'),
       icon: <Eye />, 
       link: 'https://www.w3.org/WAI/perspective-videos/voice/'
     },
     { 
-      title: 'Klaviatura Naviqasiyası', 
-      desc: 'Siçan istifadə etmədən yalnız "Tab" və ox düymələri ilə tam idarəetmə qaydaları.', 
+      title: tr('Klaviatura Naviqasiyası', 'Keyboard navigation'),
+      desc: tr("Səhifədə siçan istifadə etmədən hərəkət qaydaları.", "How to navigate without a mouse."),
       icon: <Keyboard />, 
       link: 'https://webaim.org/techniques/keyboard/'
     },
     { 
-      title: 'Səsli İdarəetmə (Voice Control)', 
-      desc: 'Səs əmrləri vasitəsilə naviqasiya və formaların doldurulması üçün assistentlər.', 
+      title: tr('Səsli İdarəetmə (Voice Control)', 'Voice control'),
+      desc: tr('Səs əmrləri vasitəsilə naviqasiya və formaların doldurulması üçün assistentlər.', 'Use voice commands to navigate and fill in forms.'),
       icon: <Mic />, 
       link: 'https://support.google.com/accessibility/android/answer/6151848'
-    },
-    { 
-      title: 'Fərdiləşdirilmiş Parametrlər', 
-      desc: 'Şrift ölçüsü, kontrast və rəng filtrlərini profil bölməsindən tənzimləyin.', 
-      icon: <SettingsIcon />, 
-      link: '#'
     }
   ];
 
@@ -2138,9 +2038,9 @@ function GuidePanel() {
     >
       <div className="space-y-6">
         <SectionHeader 
-          title="Xidmət Bələdçisi" 
-          badge="BİLGİ" 
-          desc="Bütün dövlət və özəl xidmətlər haqqında aydın, strukturlaşdırılmış məlumat bazası."
+          title={tr('Xidmət bələdçisi', 'Service guide')}
+          badge={tr('Nümunə', 'Prototype')}
+          desc={tr('Təhsil, səhiyyə, nəqliyyat və hüquqi dəstək üçün mövzu nümunələri. Bu siyahı rəsmi xidmət kataloqu deyil.', 'Sample topics on education, health, transport, and legal support. This is not an official service directory.')}
         />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {guides.map((g, i) => (
@@ -2151,14 +2051,12 @@ function GuidePanel() {
               <div className="flex-1">
                 <div className="flex justify-between items-center mb-2">
                   <h4 className="font-exo font-bold text-lg">{g.title}</h4>
-                  <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded ${g.status === 'new' ? 'bg-orange text-white' : g.status === 'updated' ? 'bg-teal text-navy' : 'bg-white/5 text-muted-blue'}`}>
-                    {g.status}
+                  <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded ${g.status === 'new' ? 'bg-orange text-navy' : g.status === 'updated' ? 'bg-teal text-navy' : 'bg-white/5 text-muted-blue'}`}>
+                    {tr('Nümunə', 'Sample')}
                   </span>
                 </div>
                 <p className="text-sm text-muted-blue leading-relaxed">{g.desc}</p>
-                <div className="mt-4 flex items-center gap-1 text-teal text-xs font-bold cursor-pointer hover:underline">
-                  Daha ətraflı oxu <ArrowUpRight className="w-3 h-3" />
-                </div>
+
               </div>
             </div>
           ))}
@@ -2167,34 +2065,9 @@ function GuidePanel() {
 
       <div className="space-y-6">
         <SectionHeader 
-          title="Video Təlimatlar" 
-          badge="MULTİMEDİA" 
-          desc="Vizual dərsliklər vasitəsilə əlçatımlılıq funksiyalarından istifadəni öyrənin."
-        />
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          {videoTutorials.map((v) => (
-            <div key={v.id} className="card-dense group cursor-pointer overflow-hidden" onClick={() => setSelectedVideo(v)}>
-              <div className="relative aspect-video rounded-xl overflow-hidden mb-4 border border-white/10">
-                <img src={v.thumbnail} alt={v.title} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" referrerPolicy="no-referrer" />
-                <div className="absolute inset-0 bg-navy/40 group-hover:bg-navy/20 transition-colors flex items-center justify-center">
-                  <div className="w-12 h-12 bg-teal rounded-full flex items-center justify-center text-navy shadow-lg shadow-teal/20 group-hover:scale-110 transition-transform">
-                    <Play className="w-6 h-6 fill-current" />
-                  </div>
-                </div>
-              </div>
-              <h4 className="font-bold text-white mb-2 group-hover:text-teal transition-colors">{v.title}</h4>
-              <p className="text-[11px] text-muted-blue leading-relaxed">{v.desc}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="space-y-6">
-        <SectionHeader 
-          title="Əlçatımlılıq Funksiyaları" 
-          badge="TEXNOLOGİYA" 
-          desc="Platformamızda və cihazlarınızda mövcud olan köməkçi vasitələr haqqında məlumat."
+          title={tr("Əlçatanlıq funksiyaları", "Accessibility resources")}
+          badge={tr("Resurs", "Resources")}
+          desc={tr("Cihazlarda mövcud olan köməkçi vasitələr haqqında xarici resurslar.", "External resources for assistive tools on your device.")}
         />
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -2212,7 +2085,7 @@ function GuidePanel() {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-widest text-teal hover:underline"
                 >
-                  Təlimata Bax <ArrowUpRight className="w-3 h-3" />
+                  {tr("Təlimata bax", "Read guide")} <ArrowUpRight className="w-3 h-3" />
                 </a>
               </div>
             </div>
@@ -2220,56 +2093,18 @@ function GuidePanel() {
         </div>
       </div>
 
-      <AnimatePresence>
-        {selectedVideo && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[2000] bg-navy/90 backdrop-blur-xl flex items-center justify-center p-4"
-            onClick={() => setSelectedVideo(null)}
-          >
-            <motion.div 
-              initial={{ scale: 0.9, y: 20 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.9, y: 20 }}
-              className="w-full max-w-4xl card relative p-2 md:p-4"
-              onClick={e => e.stopPropagation()}
-            >
-              <button 
-                onClick={() => setSelectedVideo(null)}
-                className="absolute -top-12 right-0 md:-right-12 text-white hover:text-teal transition-colors"
-                title="Bağla"
-              >
-                <X className="w-8 h-8" />
-              </button>
-              <div className="aspect-video bg-black rounded-2xl overflow-hidden shadow-2xl border border-white/5">
-                <video 
-                  controls 
-                  autoPlay 
-                  className="w-full h-full"
-                  src={selectedVideo.url}
-                />
-              </div>
-              <div className="mt-6 px-2">
-                <h3 className="font-exo font-black text-2xl text-white mb-2 italic tracking-tight">{selectedVideo.title}</h3>
-                <p className="text-muted-blue text-sm leading-relaxed">{selectedVideo.desc}</p>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </motion.div>
   );
 }
 
 function VolunteerPanel() {
+  const { tr, formatNumber } = useLocale();
   const [showQuest, setShowQuest] = useState(false);
   
   const volunteers = [
-    { name: 'Aynur M.', skill: 'İşarət dili mütəxəssisi', dist: '1.2 km', char: 'A' },
-    { name: 'Elvin Q.', skill: 'Fiziki kömək / Daşıma', dist: '2.5 km', char: 'E' },
-    { name: 'Nigar S.', skill: 'Hüquqi məsləhət', dist: '4.0 km', char: 'N' },
+    { name: 'Aynur M.', skill: tr('İşarət dili mütəxəssisi', 'Sign-language specialist'), dist: 1.2, char: 'A' },
+    { name: 'Elvin Q.', skill: tr('Fiziki kömək / Daşıma', 'Physical support / transport'), dist: 2.5, char: 'E' },
+    { name: 'Nigar S.', skill: tr('Hüquqi məsləhət', 'Legal information'), dist: 4, char: 'N' },
   ];
 
   return (
@@ -2278,10 +2113,11 @@ function VolunteerPanel() {
       animate={{ opacity: 1, y: 0 }}
       className="space-y-12"
     >
+      <p className="demo-note">{tr('Nümunə profillər və məşq suallarıdır. Bu bölmədən real könüllü sifarişi verilmir.', 'Sample profiles and a practice questionnaire. This does not request an actual volunteer.')}</p>
       <SectionHeader 
-        title="Sosial Könüllülük" 
-        badge="DƏSTƏK" 
-        desc="Kömək lazımdır? Yaxınlıqdakı könüllülərə müraciət edin və ya icmamıza qoşulun."
+        title={tr("Sosial könüllülük", "Social volunteering")}
+        badge={tr("Nümunə", "Prototype")}
+        desc={tr("Könüllü profil və məşq axınını sınayın.", "Explore a sample volunteer profile and practice flow.")}
       />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
@@ -2291,51 +2127,35 @@ function VolunteerPanel() {
             <div className="absolute -right-10 -bottom-10 opacity-10 group-hover:scale-125 transition-transform duration-700">
                <Heart className="w-48 h-48 text-orange" />
             </div>
-            <h3 className="font-exo font-black text-3xl mb-4 leading-tight">İnsanların həyatını <br/><span className="text-orange italic">birgə dəyişək.</span></h3>
+            <h3 className="font-exo font-black text-3xl mb-4 leading-tight">{tr("Könüllü məşqini sına", "Try the volunteering practice")}</h3>
             <p className="text-muted-blue text-sm mb-8 leading-relaxed">
-              Sizin bir neçə saatiniz kimsə üçün müstəqillik deməkdir. Könüllülük proqramımıza qoşulun və real sosial təsir yaradın.
+              {tr("Sualları cavablandırmaq sizi real proqrama yazmır.", "Answering these questions does not enroll you in a real programme.")}
             </p>
             <button 
               onClick={() => setShowQuest(true)}
-              className="px-8 py-4 bg-orange text-white font-black text-sm uppercase tracking-widest rounded-xl shadow-lg shadow-orange/30 hover:scale-105 transition-all flex items-center gap-3"
+              className="px-8 py-4 bg-orange text-navy font-black text-sm uppercase tracking-widest rounded-xl shadow-lg shadow-orange/30 hover:scale-105 transition-all flex items-center gap-3"
             >
-              KÖNÜLLÜ OL <ArrowUpRight className="w-5 h-5" />
+              {tr("Məşqi aç", "Open practice")} <ArrowUpRight className="w-5 h-5" />
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="card-dense flex items-center gap-3">
-              <Trophy className="w-8 h-8 text-yellow" />
-              <div>
-                <div className="text-xl font-black text-white">450+</div>
-                <div className="text-[8px] text-muted-blue uppercase font-bold tracking-widest">Sertifikatlı könüllü</div>
-              </div>
-            </div>
-            <div className="card-dense flex items-center gap-3">
-              <Heart className="w-8 h-8 text-orange" />
-              <div>
-                <div className="text-xl font-black text-white">2.1K</div>
-                <div className="text-[8px] text-muted-blue uppercase font-bold tracking-widest">Uğurlu kömək missiyası</div>
-              </div>
-            </div>
-          </div>
         </div>
 
         {/* Right: Active List */}
         <div className="card">
           <h4 className="font-exo font-bold text-lg mb-6 flex items-center gap-2">
-            <Users className="w-5 h-5 text-teal" /> Top Könüllülər
+            <Users className="w-5 h-5 text-teal" /> {tr("Nümunə profillər", "Sample profiles")}
           </h4>
           <div className="space-y-4">
             {volunteers.map((v, i) => (
-              <div key={i} className="bg-navy-light/40 border border-white/5 rounded-2xl p-4 flex gap-4 items-center group hover:border-teal/30 transition-colors cursor-pointer">
+              <div key={i} className="bg-navy-light/40 border border-white/5 rounded-2xl p-4 flex gap-4 items-center group hover:border-teal/30 transition-colors">
                 <div className="w-12 h-12 rounded-full bg-gradient-to-br from-teal to-navy flex items-center justify-center font-exo font-black text-xl border-2 border-teal/20 text-white">
                   {v.char}
                 </div>
                 <div>
                   <div className="font-exo font-bold text-sm text-white-soft">{v.name}</div>
                   <div className="text-xs text-muted-blue">{v.skill}</div>
-                  <div className="text-[10px] text-teal mt-1 font-bold">{v.dist} yaxınlıqda</div>
+                  <div className="text-[10px] text-teal mt-1 font-bold">{tr("Nümunə məsafə:", "Sample distance:")} {formatNumber(v.dist)} km</div>
                 </div>
               </div>
             ))}
@@ -2351,77 +2171,62 @@ function VolunteerPanel() {
 }
 
 function VolunteerQuest({ onClose }: { onClose: () => void }) {
+  const { tr } = useLocale();
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<any>({});
-  const { user, profile, refreshProfile } = useAuth();
 
   const questions = [
     {
       id: 'motivation',
-      q: "Sizi könüllü olmağa ən çox nə motivasiya edir?",
+      q: tr('Sizi könüllü olmağa ən çox nə motivasiya edir?', 'What most motivates you to volunteer?'),
       options: [
-        { val: 'social', text: 'Sosial dəyişikliyin bir hissəsi olmaq', icon: '🌍' },
-        { val: 'exp', text: 'Yeni təcrübələr və biliklər qazanmaq', icon: '📈' },
-        { val: 'cert', text: 'Sertifikat və tövsiyə naməsi əldə etmək', icon: '📜' }
+        { val: 'social', text: tr('Sosial dəyişikliyin bir hissəsi olmaq', 'Contributing to social change'), icon: '🌍' },
+        { val: 'exp', text: tr('Yeni təcrübələr və biliklər qazanmaq', 'Gaining experience and knowledge'), icon: '📈' },
+        { val: 'cert', text: tr('Sertifikat və tövsiyə naməsi əldə etmək', 'Earning recognition for your work'), icon: '📜' }
       ]
     },
     {
       id: 'skills',
-      q: "Hansı sahədə daha faydalı ola biləcəyinizi düşünürsünüz?",
+      q: tr('Hansı sahədə daha faydalı ola biləcəyinizi düşünürsünüz?', 'Where do you think you could help most?'),
       options: [
-        { val: 'physical', text: 'Fiziki yardım (Nəqliyyat, daşıma)', icon: '💪' },
-        { val: 'intel', text: 'İntellektual dəstək (Tərcümə, Hüquq)', icon: '🧠' },
-        { val: 'chat', text: 'Psixoloji və mənəvi dəstək', icon: '💬' }
+        { val: 'physical', text: tr('Fiziki yardım (Nəqliyyat, daşıma)', 'Practical support (transport or carrying items)'), icon: '💪' },
+        { val: 'intel', text: tr('İntellektual dəstək (Tərcümə, Hüquq)', 'Professional support (translation or legal information)'), icon: '🧠' },
+        { val: 'chat', text: tr('Psixoloji və mənəvi dəstək', 'Emotional and peer support'), icon: '💬' }
       ]
     },
     {
       id: 'time',
-      q: "Həftəlik nə qədər vaxt ayıra bilərsiniz?",
+      q: tr('Həftəlik nə qədər vaxt ayıra bilərsiniz?', 'How much time can you set aside each week?'),
       options: [
-        { val: 'low', text: '1-3 saat (Yüngül dəstək)', icon: '⏱️' },
-        { val: 'mid', text: '5-10 saat (Aktiv iştirak)', icon: '🚀' },
-        { val: 'full', text: 'Hər zaman hazıram (Kordinator)', icon: '🌟' }
+        { val: 'low', text: tr('1-3 saat (Yüngül dəstək)', '1–3 hours (occasional support)'), icon: '⏱️' },
+        { val: 'mid', text: tr('5-10 saat (Aktiv iştirak)', '5–10 hours (regular involvement)'), icon: '🚀' },
+        { val: 'full', text: tr('Hər zaman hazıram (Kordinator)', 'Flexible availability (coordination)'), icon: '🌟' }
       ]
     }
   ];
 
   useEffect(() => {
-    if (step === questions.length) {
-      const addXp = 100;
-      if (user) {
-        const userRef = doc(db, 'users', user.uid);
-        const currentXp = profile?.xp || 0;
-        const currentBadges = [...(profile?.badges || [])];
-        if (!currentBadges.includes('onboarding')) {
-          currentBadges.push('onboarding');
-        }
-        updateDoc(userRef, {
-          xp: currentXp + addXp,
-          badges: currentBadges,
-          isVolunteer: true
-        }).then(() => refreshProfile()).catch(err => console.error(err));
-      } else {
-        try {
-          const stored = localStorage.getItem('accessbaku_local_volunteer_stats');
-          const parsed = stored ? JSON.parse(stored) : { xp: 0, badges: [], verifiedCount: 0, completedMissions: [] };
-          parsed.xp += addXp;
-          parsed.isVolunteer = true;
-          if (!parsed.badges.includes('onboarding')) {
-            parsed.badges.push('onboarding');
-          }
-          localStorage.setItem('accessbaku_local_volunteer_stats', JSON.stringify(parsed));
-        } catch (err) {
-          console.error(err);
-        }
+    if (step !== questions.length) return;
+    try {
+      const key = 'accessbaku_local_volunteer_stats';
+      const saved = JSON.parse(localStorage.getItem(key) ?? '{}') ?? {};
+      const badges = Array.isArray(saved.badges) ? saved.badges : [];
+      if (!badges.includes('onboarding')) {
+        localStorage.setItem(key, JSON.stringify({
+          ...saved, xp: (Number(saved.xp) || 0) + 100,
+          verifiedCount: Number(saved.verifiedCount) || 0,
+          completedMissions: Array.isArray(saved.completedMissions) ? saved.completedMissions : [],
+          badges: [...badges, 'onboarding']
+        }));
       }
-    }
-  }, [step, user, profile, questions.length]);
+    } catch { /* The practice remains available without storage. */ }
+  }, [step, questions.length]);
 
   const benefits = [
-    { title: 'Beynəlxalq Sertifikat', icon: '📜' },
-    { title: 'Peşəkar Təlimlər', icon: '🎓' },
-    { title: 'Ekspert Şəbəkəsi', icon: '🤝' },
-    { title: 'Hədiyyə Bal Sistemi', icon: '💎' }
+    { title: tr('Motivasiya', 'Motivation'), icon: '📜' },
+    { title: tr('Bacarıqlar', 'Skills'), icon: '🎓' },
+    { title: tr('Dəstək üsulları', 'Ways to help'), icon: '🤝' },
+    { title: tr('Mövcud vaxt', 'Availability'), icon: '💎' }
   ];
 
   const handleNext = (val: string) => {
@@ -2434,14 +2239,9 @@ function VolunteerQuest({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <motion.div 
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[1000] bg-navy/95 backdrop-blur-xl flex items-center justify-center p-4 md:p-6 overflow-y-auto"
-    >
+    <ModalFrame label={tr('Könüllülük məşqi', 'Volunteer practice')} onClose={onClose} className="max-w-4xl">
       <div className="absolute top-3 right-3 md:top-6 md:right-6 z-50">
-        <button onClick={onClose} className="w-10 h-10 md:w-12 md:h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors">
+        <button type="button" autoFocus aria-label={tr('Bağla', 'Close')} onClick={onClose} className="w-11 h-11 md:w-12 md:h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors">
           <X className="w-5 h-5 md:w-6 md:h-6 text-white" />
         </button>
       </div>
@@ -2453,11 +2253,11 @@ function VolunteerQuest({ onClose }: { onClose: () => void }) {
             <div className="lg:col-span-5 space-y-4 lg:space-y-6">
               <div className="flex items-center gap-3 mb-2 lg:mb-8">
                 <div className="w-9 h-9 bg-orange rounded-lg flex items-center justify-center text-white"><Search className="w-4.5 h-4.5" /></div>
-                <h3 className="font-exo font-black text-lg lg:text-xl text-white uppercase tracking-tighter">VOLUNTEER<span className="text-orange">QUEST</span></h3>
+                <h3 className="font-exo font-black text-lg lg:text-xl text-white uppercase tracking-tighter">{tr('Könüllülük məşqi', 'Volunteer practice')}</h3>
               </div>
               
               <div className="space-y-2 lg:space-y-4">
-                 <div className="text-[9px] lg:text-[10px] font-black tracking-widest text-orange uppercase">ÜSTÜNLÜKLƏRİNİZ:</div>
+                 <div className="text-sm font-bold text-orange">{tr('Bu sınaq real müraciət deyil.', 'This practice is not an application.')}</div>
                  <div className="flex md:grid md:grid-cols-2 gap-2 overflow-x-auto pb-2 md:pb-0 scrollbar-none">
                     {benefits.map((b, i) => (
                       <div key={i} className="p-2 bg-white/5 rounded-xl border border-white/5 flex items-center gap-2 shrink-0 md:shrink">
@@ -2470,7 +2270,7 @@ function VolunteerQuest({ onClose }: { onClose: () => void }) {
 
               <div className="p-4 bg-orange/10 border border-orange/20 rounded-2xl hidden lg:block">
                  <p className="text-xs italic text-orange-light leading-relaxed">
-                   "Könüllülük sadəcə kömək etmək deyil, həm də dünyaya yeni bir gözlə baxmaqdır."
+                   {tr('Bu sualları öz hazırlığınızı yoxlamaq üçün cavablandırın.', 'Use these questions to reflect on your readiness to volunteer.')}
                  </p>
               </div>
             </div>
@@ -2500,7 +2300,7 @@ function VolunteerQuest({ onClose }: { onClose: () => void }) {
                       <div className="w-10 h-10 bg-white/5 rounded-xl flex items-center justify-center text-xl shrink-0 group-hover:scale-105 transition-transform">{opt.icon}</div>
                       <div className="flex-1 min-w-0">
                         <div className="text-xs font-black text-white group-hover:text-orange transition-colors truncate">{opt.text}</div>
-                        <div className="text-[8px] md:text-[9px] text-muted-blue mt-0.5 uppercase tracking-widest leading-none">Seçmək üçün toxun</div>
+                        <div className="text-[8px] md:text-[9px] text-muted-blue mt-0.5 uppercase tracking-widest leading-none">{tr('Seç', 'Select')}</div>
                       </div>
                       <ChevronRight className="w-4 h-4 text-muted-blue shrink-0 group-hover:text-orange" />
                     </button>
@@ -2518,26 +2318,27 @@ function VolunteerQuest({ onClose }: { onClose: () => void }) {
             <div className="w-32 h-32 bg-orange/20 rounded-full flex items-center justify-center mx-auto mb-10 border-4 border-orange/20">
                <Sparkles className="w-16 h-16 text-orange animate-pulse" />
             </div>
-            <h2 className="font-exo font-black text-5xl text-white">Təbriklər!</h2>
+            <h2 className="font-exo font-black text-5xl text-white">{tr('Məşq bitdi', 'Practice complete')}</h2>
             <p className="text-xl text-muted-blue max-w-xl mx-auto">
-              Müraciətiniz uğurla göndərildi. Növbəti addımlar üçün koordinatorumuzun zəngini və ya mesajını gözləyin
+              {tr('Məşq tamamlandı. Heç bir koordinatora müraciət göndərilməyib.', 'Practice completed. No application was sent to a coordinator.')}
             </p>
             <div className="flex justify-center gap-4">
-              <button onClick={onClose} className="px-10 py-4 bg-orange text-white font-black text-sm rounded-2xl hover:scale-105 transition-transform uppercase tracking-widest shadow-xl shadow-orange/20">ANA SƏHİFƏYƏ QAYIT</button>
+              <button onClick={onClose} className="px-10 py-4 bg-orange text-navy font-black text-sm rounded-2xl hover:scale-105 transition-transform uppercase tracking-widest shadow-xl shadow-orange/20">{tr('Məşqi bağla', 'Close practice')}</button>
             </div>
           </motion.div>
         )}
       </div>
-    </motion.div>
+    </ModalFrame>
   );
 }
 
 function JobsPanel() {
+  const { tr, formatNumber } = useLocale();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedType, setSelectedType] = useState("all");
   const [maxDistance, setMaxDistance] = useState(999);
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
-  const [selectedJob, setSelectedJob] = useState<any>(null);
+  const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
 
   const jobs = [
     { 
@@ -2549,115 +2350,135 @@ function JobsPanel() {
       skills: ['React', 'JavaScript', 'Dizayn'],
       salary: '1200 - 1800 AZN',
       color: 'teal',
-      desc: 'Əlil arabası və digər fiziki məhdudiyyətləri olan şəxslər üçün tam uzaqdan (məsafəli) iş imkanı. React və müasir interfeys texnologiyaları üzrə biliklər tələb olunur.',
-      benefits: ['100% Məsafəli iş', 'Sərbəst qrafik', 'Avadanlıq dəstəyi'],
-      accessibility: ['Evdən iş', 'Səsli zəngsiz']
+      desc: tr('Tamamilə uzaqdan React işi nümunəsidir. React və müasir interfeys texnologiyaları üzrə bilik nəzərdə tutulur.', 'Sample fully remote React role. Knowledge of React and modern interface technologies is expected.'),
+      benefits: [tr('100% Məsafəli iş', 'Fully remote work'), tr('Sərbəst qrafik', 'Flexible schedule'), tr('Avadanlıq dəstəyi', 'Equipment support')],
+      accessibility: [tr('Evdən iş', 'Home working'), tr('Səsli zəngsiz', 'No voice calls')]
     },
     { 
       id: 2,
-      title: 'Müştəri Xidmətləri Təmsilçisi', 
+      title: tr('Müştəri Xidmətləri Təmsilçisi', 'Customer Service Representative'),
       company: 'Pasha Bank', 
       type: 'Hibrid', 
       distance: 4, 
       skills: ['Müştəri xidmətləri', 'Ünsiyyət'],
       salary: '600 - 800 AZN',
       color: 'orange',
-      desc: 'Həftədə 2 gün ofis, 3 gün uzaqdan işləmək imkanı. Ofisimiz Port Baku yaxınlığında yerləşir, tam əlçatımlıdır (rampa, adaptiv lift və geniş keçidlər mövcuddur).',
-      benefits: ['Sağlamlıq sığortası', 'Metropolitenə yaxın coğrafiya', 'Fərdi mentor dəstəyi'],
-      accessibility: ['Rampalı bina', 'Lift', 'Xüsusi sanitar qovşaq']
+      desc: tr('Hibrid iş nümunəsi: Port Baku yaxınlığında iki gün ofisdə, üç gün uzaqdan. Rampa, əlçatan lift və geniş keçidlər nümunə göstəriciləridir, təsdiqlənməyib.', 'Sample hybrid role: two days on site near Port Baku and three days remote. The fixture lists a ramp, accessible lift and wide corridors; these are not verified.'),
+      benefits: [tr('Sağlamlıq sığortası', 'Health insurance'), tr('Metropolitenə yaxın coğrafiya', 'Near the metro'), tr('Fərdi mentor dəstəyi', 'Individual mentoring')],
+      accessibility: [tr('Rampalı bina', 'Ramp at the building'), tr('Lift', 'Elevator'), tr('Xüsusi sanitar qovşaq', 'Accessible restroom')]
     },
     { 
       id: 3,
-      title: 'Data Analitik', 
+      title: tr('Data Analitik', 'Data Analyst'),
       company: 'Global Tech', 
       type: 'Məsafəli', 
       distance: 0, 
       skills: ['Excel', 'SQL'],
       salary: '1000 - 1500 AZN',
       color: 'teal',
-      desc: 'Böyük data massivləri ilə iş və hesabatların hazırlanması. Eşitmə və ya hərəkət məhdudiyyəti olan namizədlər üçün tam uzaqdan qoşulma üstünlükləri.',
-      benefits: ['Biznes təlimlər', 'Sərbəst iş saatları', 'Noutbuk təminatı'],
-      accessibility: ['Evdən iş', 'Yazılı kommunikasiya']
+      desc: tr('Böyük məlumat yığınları ilə işləmək və hesabat hazırlamaq. Nümunə vəzifə tamamilə uzaqdan işləməyi göstərir.', 'Work with large datasets and prepare reports. This sample role is fully remote.'),
+      benefits: [tr('Biznes təlimlər', 'Business training'), tr('Sərbəst iş saatları', 'Flexible hours'), tr('Noutbuk təminatı', 'Laptop provided')],
+      accessibility: [tr('Evdən iş', 'Home working'), tr('Yazılı kommunikasiya', 'Written communication')]
     },
     { 
       id: 4,
-      title: 'Qrafik Dizayner', 
+      title: tr('Qrafik Dizayner', 'Graphic Designer'),
       company: 'Creative Space', 
       type: 'Ofis', 
       distance: 12, 
       skills: ['Dizayn', 'Photoshop'],
       salary: '800 - 1200 AZN',
       color: 'orange',
-      desc: 'Şirkət ofisində kreativ dizaynların yerinə yetirilməsi. Ofisimiz Bakı Dövlət Universiteti yaxınlığındadır, əlilliyi olan şəxslər üçün xüsusi sanitar qovşaq və lift xidmətinə malikdir.',
-      benefits: ['Yüksək performanslı PC', 'Nahor şirkətdən', 'Ödənişli kurslar'],
-      accessibility: ['Rampalı giriş', 'Adaptiv qapılar']
+      desc: tr('BDU yaxınlığındakı nümunə ofisdə dizayn işi. Əlçatan sanitar qovşaq və lift nümunə göstəriciləridir, təsdiqlənməyib.', 'Creative design work in a sample office near Baku State University. An accessible restroom and a lift are listed as unverified example features.'),
+      benefits: [tr('Yüksək performanslı PC', 'High-performance computer'), tr('Nahor şirkətdən', 'Employer-provided lunch'), tr('Ödənişli kurslar', 'Paid courses')],
+      accessibility: [tr('Rampalı giriş', 'Entrance ramp'), tr('Adaptiv qapılar', 'Adapted doors')]
     },
     { 
       id: 5,
-      title: 'Kopyrayter & SMM Menecer', 
+      title: tr('Kopyrayter & SMM Menecer', 'Copywriter and Social Media Manager'),
       company: 'Baku Media Group', 
       type: 'Məsafəli', 
       distance: 0, 
       skills: ['Sosial Media', 'Ünsiyyət'],
       salary: '500 - 700 AZN',
       color: 'teal',
-      desc: 'Sosial media profillərinin idarə olunması. İş saatları tamamilə sərbəstdir və evdən rahat idarə edilə bilər. Qayğıkeş icma və onlayn komanda rəhbərliyi.',
-      benefits: ['Onlayn fitnes', 'Ay sonu bonusları', 'Limitsiz internet'],
-      accessibility: ['Evdən iş', 'Sərbəst cədvəl']
+      desc: tr('Sosial media profillərinin idarə olunması. İş saatları tamamilə sərbəstdir və evdən rahat idarə edilə bilər. Qayğıkeş icma və onlayn komanda rəhbərliyi.', 'Manage social media accounts and coordinate with an online team. This sample role shows remote work and flexible hours.'),
+      benefits: [tr('Onlayn fitnes', 'Online fitness'), tr('Ay sonu bonusları', 'Monthly bonuses'), tr('Limitsiz internet', 'Unlimited internet')],
+      accessibility: [tr('Evdən iş', 'Home working'), tr('Sərbəst cədvəl', 'Flexible schedule')]
     },
     { 
       id: 6,
-      title: 'Maliyyə Köməkçisi', 
+      title: tr('Maliyyə Köməkçisi', 'Finance Assistant'),
       company: 'Kapital Bank', 
       type: 'Ofis', 
       distance: 3, 
       skills: ['Excel', 'Finans'],
       salary: '700 - 900 AZN',
       color: 'orange',
-      desc: 'İlkin maliyyə sənədlərinin Excel cədvəllərinə daxil edilməsi. Ofis Nərimanov rayonunda, metroya cəmi 50 metr məsafədə və ideal şəkildə təchiz edilmiş rampalı binadadır.',
-      benefits: ['Tibbi sığorta', 'Məkanın metrosaniyaya yaxınlığı (50m)', 'Xüsusi parkinq'],
-      accessibility: ['Rampa', 'Geniş lift', 'Səsli bildiriş sistemi']
+      desc: tr('Maliyyə qeydlərini Excel-ə daxil etmək. Nərimanovda metroya yaxın, rampalı ofis nümunəsidir, real iş yeri kimi yoxlanmayıb.', 'Enter financial records in Excel. This fixture describes a ramp-equipped office near the metro in Narimanov, not a verified workplace.'),
+      benefits: [tr('Tibbi sığorta', 'Health insurance'), tr('Məkanın metrosaniyaya yaxınlığı (50m)', 'Near the metro (50 m)'), tr('Xüsusi parkinq', 'Designated parking')],
+      accessibility: [tr('Rampa', 'Ramp'), tr('Geniş lift', 'Wide elevator'), tr('Səsli bildiriş sistemi', 'Audio announcements')]
     },
     { 
       id: 7,
-      title: 'IT Texniki Dəstək Operatoru', 
+      title: tr('IT Texniki Dəstək Operatoru', 'IT Support Operator'),
       company: 'CyberNet', 
       type: 'Hibrid', 
       distance: 18, 
       skills: ['Texniki dəstək', 'SQL'],
       salary: '800 - 1000 AZN',
       color: 'teal',
-      desc: 'Müştərilərin texniki suallarının onlayn şəkildə cavablandırılması və sistem problemlərinin həlli. Həftədə cəmi 1 gün planlaşdırma görüşü üçün ofisə gəliş.',
-      benefits: ['Sertifikasiya sığortası', 'Daimi onlayn dəstək', 'İnkişaf imkanları'],
-      accessibility: ['Məsafəli günlər', 'Səsli dəstək avadanlığı']
+      desc: tr('Müştərilərin texniki suallarının onlayn şəkildə cavablandırılması və sistem problemlərinin həlli. Həftədə cəmi 1 gün planlaşdırma görüşü üçün ofisə gəliş.', 'Answer support questions online and troubleshoot systems. The sample schedule includes one day per week in the office for planning.'),
+      benefits: [tr('Sertifikasiya sığortası', 'Certification support'), tr('Daimi onlayn dəstək', 'Ongoing online support'), tr('İnkişaf imkanları', 'Development opportunities')],
+      accessibility: [tr('Məsafəli günlər', 'Remote workdays'), tr('Səsli dəstək avadanlığı', 'Audio-assistance equipment')]
     },
     { 
       id: 8,
-      title: 'Xarici Dil Tərcüməçisi (İngilis dili)', 
+      title: tr('Xarici Dil Tərcüməçisi (İngilis dili)', 'English–Azerbaijani Translator'),
       company: 'TransLink Azerbaijan', 
       type: 'Məsafəli', 
       distance: 0, 
       skills: ['İngilis dili', 'Tərcümə'],
       salary: '900 - 1300 AZN',
       color: 'orange',
-      desc: 'Hüquqi və bədii mətnlərin İngilis dilindən Azərbaycan dilinə tərcüməsi. Audio zəng tələb olunmur, tamamilə mətnyönümlüdür. Eşitmə məhdudiyyətli şəxslər üçün xüsusilə əlverişlidir.',
-      benefits: ['Hər tərcüməyə görə bonus', 'Geniş onlayn kitabxana', 'Yenilikçi proqram rəhbərliyi'],
-      accessibility: ['Mətnyönümlü', '100% Onlayn']
+      desc: tr('Hüquqi və bədii mətnlərin İngilis dilindən Azərbaycan dilinə tərcüməsi. Audio zəng tələb olunmur, tamamilə mətnyönümlüdür. Eşitmə məhdudiyyətli şəxslər üçün xüsusilə əlverişlidir.', 'Translate legal and literary texts from English into Azerbaijani. The sample role is text-based and does not require voice calls.'),
+      benefits: [tr('Hər tərcüməyə görə bonus', 'Bonus per translation'), tr('Geniş onlayn kitabxana', 'Online library'), tr('Yenilikçi proqram rəhbərliyi', 'Programme management')],
+      accessibility: [tr('Mətnyönümlü', 'Text-based'), tr('100% Onlayn', 'Fully online')]
     },
     { 
       id: 9,
-      title: 'HR Koordinator', 
+      title: tr('HR Koordinator', 'HR Coordinator'),
       company: 'Velo Services', 
       type: 'Ofis', 
       distance: 25, 
       skills: ['HR', 'Ünsiyyət'],
       salary: '700 - 1100 AZN',
       color: 'teal',
-      desc: 'Namizədlərlə ilkin onlayn müsahibələrin təşkili və CV-lərin qeydiyyatı. Ofisimiz lift, geniş koridorlar, xüsusi sanitar qovşaq və əlçatımlı parkinq ilə tam təchiz olunub.',
-      benefits: ['Sürətli CV verilənlər bazası', 'İllik sığorta paketi', 'Geniş ofis yeməkxanası'],
-      accessibility: ['Lift', 'Əlçatımlı sanitar qovşaq', 'Rampalı giriş']
+      desc: tr('İlkin onlayn müsahibələri təşkil etmək və CV-ləri qeydiyyata almaq. Lift, geniş keçid, əlçatan sanitar qovşaq və parkinq nümunə göstəriciləridir, təsdiqlənməyib.', 'Arrange initial online interviews and record CVs. The demo office lists a lift, wide corridors, an accessible restroom and accessible parking, none independently verified.'),
+      benefits: [tr('Sürətli CV verilənlər bazası', 'CV database'), tr('İllik sığorta paketi', 'Annual insurance package'), tr('Geniş ofis yeməkxanası', 'Office cafeteria')],
+      accessibility: [tr('Lift', 'Elevator'), tr('Əlçatımlı sanitar qovşaq', 'Accessible restroom'), tr('Rampalı giriş', 'Entrance ramp')]
     }
   ];
+
+  const skillLabel = (key: string) => ({
+    'Dizayn': tr('Dizayn', 'Design'),
+    'Müştəri xidmətləri': tr('Müştəri xidmətləri', 'Customer service'),
+    'Ünsiyyət': tr('Ünsiyyət', 'Communication'),
+    'Sosial Media': tr('Sosial Media', 'Social media'),
+    'Finans': tr('Finans', 'Finance'),
+    'Texniki dəstək': tr('Texniki dəstək', 'Technical support'),
+    'İngilis dili': tr('İngilis dili', 'English'),
+    'Tərcümə': tr('Tərcümə', 'Translation'),
+  })[key] ?? key;
+  const typeLabel = (key: string) => ({
+    'all': tr('Hamısı', 'All'), 'Məsafəli': tr('Məsafəli', 'Remote'),
+    'Ofis': tr('Ofis', 'On-site'), 'Hibrid': tr('Hibrid', 'Hybrid')
+  })[key] ?? key;
+  const displaySalary = (salary: string) => {
+    const bounds = salary.match(/\d+/g)?.map(Number);
+    return bounds?.length === 2 ? bounds.map(formatNumber).join(' – ') + ' AZN' : salary;
+  };
+  const selectedJob = jobs.find(job => job.id === selectedJobId);
 
   // Extract all unique skills across all jobs
   const allSkills = Array.from(new Set(jobs.flatMap(j => j.skills)));
@@ -2691,14 +2512,6 @@ function JobsPanel() {
     }
   };
 
-  const handleApply = (job: any) => {
-    triggerToast(
-      `Müraciətiniz müvəffəqiyyətlə qəbul edildi! ${job.company} qısa zamanda sizinlə əlaqə saxlayacaq.`, 
-      "success", 
-      "Uğurlu Müraciət"
-    );
-    setSelectedJob(null);
-  };
 
   return (
     <motion.div 
@@ -2707,9 +2520,9 @@ function JobsPanel() {
       className="space-y-6"
     >
       <SectionHeader 
-        title="Vakansiyalar və İş İmkanları" 
-        badge="İŞ" 
-        desc="Sosial inteqrasiya və iqtisadi müstəqilliyiniz üçün əlçatımlı müəssisələrin təklif etdiyi aktiv iş elanları."
+        title={tr("Vakansiya nümunələri", "Sample vacancies")}
+        badge={tr("Nümunə", "Prototype")}
+        desc={tr("Bölmənin necə işlədiyini göstərən nümunələr. Bu elanlar aktiv deyil və müraciət göndərilmir.", "Examples that show how this feature works. These are not active listings and no applications are sent.")}
       />
 
       {/* Advanced Filter Box */}
@@ -2720,8 +2533,9 @@ function JobsPanel() {
             <div className="relative w-full md:flex-1">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-blue" />
               <input
-                type="text"
-                placeholder="Vakansiya adı və ya şirket üzrə axtarış..."
+                type="search"
+                aria-label={tr("Vakansiya və ya şirkət axtar", "Search by job or employer")}
+                placeholder={tr("Vakansiya və ya şirkət adı", "Job title or employer")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full bg-navy/60 border border-white/10 rounded-xl pl-11 pr-4 py-3 text-xs font-bold text-white placeholder-navy-light focus:outline-none focus:ring-1 focus:ring-teal/50"
@@ -2737,7 +2551,7 @@ function JobsPanel() {
                 }}
                 className="px-4 py-3 bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-black uppercase tracking-widest text-center rounded-xl text-muted-blue hover:text-white transition-colors shrink-0 cursor-pointer"
               >
-                Filtrləri təmizlə
+                {tr('Filtrləri təmizlə', 'Clear filters')}
               </button>
             )}
           </div>
@@ -2746,17 +2560,12 @@ function JobsPanel() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-white/5">
             {/* Filter by Type */}
             <div className="space-y-2">
-              <span className="text-[9px] font-black tracking-widest uppercase text-teal">İş Növü</span>
+              <span className="text-[9px] font-black tracking-widest uppercase text-teal">{tr('İş Növü', 'Work arrangement')}</span>
               <div className="flex flex-wrap gap-2">
-                {[
-                  { value: 'all', label: 'Hamısı' },
-                  { value: 'Məsafəli', label: 'Məsafəli' },
-                  { value: 'Ofis', label: 'Ofis' },
-                  { value: 'Hibrid', label: 'Hibrid' }
-                ].map(item => (
+                {['all', 'Məsafəli', 'Ofis', 'Hibrid'].map(value => ({ value, label: typeLabel(value) })).map(item => (
                   <button
                     key={item.value}
-                    onClick={() => setSelectedType(item.value)}
+                    aria-pressed={selectedType === item.value} onClick={() => setSelectedType(item.value)}
                     className={`px-3 py-2 text-[10px] uppercase font-black tracking-wider rounded-lg transition-all cursor-pointer ${
                       selectedType === item.value 
                         ? 'bg-teal text-navy shadow-lg shadow-teal/15 font-black' 
@@ -2771,17 +2580,17 @@ function JobsPanel() {
 
             {/* Filter by Distance */}
             <div className="space-y-2">
-              <span className="text-[9px] font-black tracking-widest uppercase text-orange">Məsafə (Ofis/Hibrid üçün)</span>
+              <span className="text-[9px] font-black tracking-widest uppercase text-orange">{tr('Məsafə (Ofis/Hibrid üçün)', 'Distance (on-site and hybrid)')}</span>
               <div className="flex flex-wrap gap-2">
                 {[
-                  { value: 999, label: 'Bütün Məsafələr' },
+                  { value: 999, label: tr('Bütün məsafələr', 'Any distance') },
                   { value: 5, label: '< 5 km' },
                   { value: 15, label: '< 15 km' },
                   { value: 30, label: '< 30 km' }
                 ].map(item => (
                   <button
                     key={item.value}
-                    onClick={() => setMaxDistance(item.value)}
+                    aria-pressed={maxDistance === item.value} onClick={() => setMaxDistance(item.value)}
                     className={`px-3 py-2 text-[10px] uppercase font-black tracking-wider rounded-lg transition-all cursor-pointer ${
                       maxDistance === item.value 
                         ? 'bg-orange text-navy shadow-lg shadow-orange/15 font-black' 
@@ -2797,21 +2606,21 @@ function JobsPanel() {
 
           {/* Row 3: Skills Filter Board */}
           <div className="space-y-2 pt-4 border-t border-white/5">
-            <span className="text-[9px] font-black tracking-widest uppercase text-white-soft">Bacarıqlara Görə süzgəc:</span>
+            <span className="text-[9px] font-black tracking-widest uppercase text-white-soft">{tr('Bacarıqlara Görə süzgəc:', 'Filter by skills')}</span>
             <div className="flex flex-wrap gap-1.5 max-h-[120px] overflow-y-auto pr-1">
               {allSkills.map(skill => {
                 const isSelected = selectedSkills.includes(skill);
                 return (
                   <button
                     key={skill}
-                    onClick={() => handleSkillToggle(skill)}
+                    aria-pressed={isSelected} onClick={() => handleSkillToggle(skill)}
                     className={`px-2.5 py-1 text-[9px] font-black uppercase tracking-wider rounded-md border transition-all cursor-pointer ${
                       isSelected 
                         ? 'bg-orange/20 border-orange text-orange font-black' 
                         : 'bg-navy/40 border-white/5 text-muted-blue hover:border-white/20 hover:text-white'
                     }`}
                   >
-                    {skill} {isSelected && '✓'}
+                    {skillLabel(skill)} {isSelected && '✓'}
                   </button>
                 );
               })}
@@ -2822,8 +2631,8 @@ function JobsPanel() {
 
       {/* Count Indicator */}
       <div className="flex justify-between items-center text-xs font-bold text-muted-blue uppercase tracking-widest px-1">
-        <span>Axtarışa uyğun: <span className="font-exo font-black text-teal text-sm">{filteredJobs.length} vakansiya</span></span>
-        {filteredJobs.length === 0 && <span className="text-orange text-[10px] animate-pulse">Süzgəcləri təmizləməyi sınayın</span>}
+        <span role="status">{formatNumber(filteredJobs.length)} {tr("nəticə", filteredJobs.length === 1 ? "result" : "results")}</span>
+        {filteredJobs.length === 0 && <span className="text-orange text-[10px] animate-pulse">{tr('Süzgəcləri təmizləməyi sınayın', 'Try clearing the filters')}</span>}
       </div>
 
       {/* Grid of Jobs */}
@@ -2831,8 +2640,7 @@ function JobsPanel() {
         {filteredJobs.map((j) => (
           <div 
             key={j.id} 
-            onClick={() => setSelectedJob(j)}
-            className="job-card card group hover:border-orange-500/30 bg-navy-light/10 hover:bg-navy-light/30 transition-all cursor-pointer flex flex-col justify-between relative overflow-hidden rounded-3xl border border-white/5 shadow-lg shadow-black/20 hover:scale-[1.02] active:scale-[0.99]"
+            className="job-card card group hover:border-orange-500/30 bg-navy-light/10 hover:bg-navy-light/30 transition-all flex flex-col justify-between relative overflow-hidden rounded-3xl border border-white/5 shadow-lg shadow-black/20 hover:scale-[1.02] active:scale-[0.99]"
           >
             {/* Subtle glow highlight on top right corner */}
             <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-white/5 to-transparent rounded-bl-full pointer-events-none opacity-50 group-hover:opacity-100 transition-opacity" />
@@ -2846,22 +2654,22 @@ function JobsPanel() {
                   {j.type === 'Məsafəli' ? (
                     <span className="text-[9px] font-black px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 uppercase tracking-wider leading-none flex items-center gap-1.5 shadow-sm shadow-emerald-500/5">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                      Məsafəli
+                      {typeLabel(j.type)}
                     </span>
                   ) : j.type === 'Ofis' ? (
                     <span className="text-[9px] font-black px-2.5 py-1 rounded-lg bg-orange/10 text-orange-light border border-orange/25 uppercase tracking-wider leading-none flex items-center gap-1.5 shadow-sm shadow-orange/5">
                       <span className="w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0" />
-                      Ofis
+                      {typeLabel(j.type)}
                     </span>
                   ) : (
                     <span className="text-[9px] font-black px-2.5 py-1 rounded-lg bg-sky-500/10 text-sky-400 border border-sky-500/25 uppercase tracking-wider leading-none flex items-center gap-1.5 shadow-sm shadow-sky-500/5">
                       <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" />
-                      Hibrid
+                      {typeLabel(j.type)}
                     </span>
                   )}
                   {j.type !== 'Məsafəli' && (
                     <span className="text-[8px] font-black text-rose-400/80 uppercase tracking-widest bg-rose-500/5 border border-rose-500/10 px-1.5 py-0.5 rounded-md">
-                      📍 {j.distance} km
+                      📍 {formatNumber(j.distance)} km
                     </span>
                   )}
                 </div>
@@ -2879,7 +2687,7 @@ function JobsPanel() {
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {j.skills.map(s => (
                   <span key={s} className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/5 text-[8px] text-muted-blue uppercase font-bold group-hover:border-white/10 transition-colors">
-                    {s}
+                    {skillLabel(s)}
                   </span>
                 ))}
               </div>
@@ -2887,12 +2695,11 @@ function JobsPanel() {
 
             <div className="p-5 md:p-6 pt-3 flex justify-between items-center text-xs font-bold border-t border-white/5 mt-auto">
               <div className="flex flex-col">
-                <span className="text-[8px] uppercase tracking-widest text-muted-blue leading-none mb-1">Əmək haqqı</span>
-                <span className="text-teal font-black text-[12px] font-exo tracking-tight">{j.salary}</span>
+                <span className="text-[8px] uppercase tracking-widest text-muted-blue leading-none mb-1">{tr('Əmək haqqı', 'Sample pay')}</span>
+                <span className="text-teal font-black text-[12px] font-exo tracking-tight">{displaySalary(j.salary)}</span>
               </div>
-              <div className="flex items-center gap-1.5 text-orange font-black text-[10px] uppercase tracking-wider group-hover:translate-x-1.5 transition-transform">
-                Ətraflı Bax <ArrowUpRight className="w-4 h-4" />
-              </div>
+              <button type="button" className="a11y-choice" aria-label={tr('Ətraflı: ', 'Details: ') + j.title}
+                onClick={() => setSelectedJobId(j.id)}>{tr('Ətraflı', 'Details')} <ArrowUpRight aria-hidden="true" size={16} /></button>
             </div>
           </div>
         ))}
@@ -2900,9 +2707,9 @@ function JobsPanel() {
         {filteredJobs.length === 0 && (
           <div className="col-span-full card border-dashed border-white/10 bg-navy/20 flex flex-col items-center justify-center text-center p-12">
             <Filter className="w-10 h-10 text-muted-blue mb-3 opacity-30 animate-pulse" />
-            <div className="font-exo font-bold text-base text-white uppercase">Axtarışa uyğun vakansiya tapılmadı</div>
+            <div className="font-exo font-bold text-base text-white uppercase">{tr('Axtarışa uyğun vakansiya tapılmadı', 'No sample listings match')}</div>
             <p className="text-xs text-muted-blue max-w-sm mt-2">
-              Seçdiyiniz filtrlərə uyğun heç bir iş elanı tapılmadı. Zəhmət olmasa filtrləri təmizləyin və ya fərqli parametrlərdən istifadə edin.
+              {tr('Filtrləri təmizləyin və ya seçiminizi dəyişin.', 'Clear the filters or change your selection.')}
             </p>
             <button
               onClick={() => {
@@ -2913,7 +2720,7 @@ function JobsPanel() {
               }}
               className="mt-4 px-5 py-2.5 bg-teal text-navy font-black text-[10px] uppercase tracking-widest rounded-xl transition-all hover:scale-105 active:scale-95"
             >
-              Bütün elanları göstər
+              {tr('Bütün elanları göstər', 'Show all sample listings')}
             </button>
           </div>
         )}
@@ -2922,31 +2729,16 @@ function JobsPanel() {
       {/* Drawer / Modal Detail for applying to Jobs */}
       <AnimatePresence>
         {selectedJob && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setSelectedJob(null)}
-            className="fixed inset-0 z-[1100] bg-navy/90 backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto"
-          >
-            <motion.div 
-              initial={{ scale: 0.95, y: 20 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.95, y: 20 }}
-              onClick={e => e.stopPropagation()}
-              className="w-full max-w-xl card relative p-6 md:p-8 space-y-6"
-            >
-              {/* Close button */}
-              <button 
-                onClick={() => setSelectedJob(null)}
-                className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5 text-white" />
-              </button>
-
+          <ModalFrame label={selectedJob.title} onClose={() => setSelectedJobId(null)} className="max-w-xl space-y-6">
+              <div className="flex justify-end">
+                <button type="button" autoFocus onClick={() => setSelectedJobId(null)} aria-label={tr('Bağla', 'Close')} className="a11y-choice">
+                  <X aria-hidden="true" size={18} />
+                </button>
+              </div>
+              <p className="demo-note">{tr('Nümunə elan. Müraciət mümkün deyil.', 'Sample listing. Applications are not available.')}</p>
               <div className="space-y-1">
                 <span className="text-[10px] font-black px-2.5 py-1 rounded bg-teal/10 text-teal border border-teal/20 uppercase tracking-widest w-fit block">
-                  {selectedJob.type}
+                  {typeLabel(selectedJob.type)}
                 </span>
                 <h3 className="font-exo font-black text-2xl text-white pt-2 leading-snug">{selectedJob.title}</h3>
                 <p className="text-sm text-orange font-black uppercase tracking-widest">{selectedJob.company}</p>
@@ -2954,26 +2746,26 @@ function JobsPanel() {
 
               <div className="grid grid-cols-2 gap-4 py-4 border-y border-white/5">
                 <div>
-                  <span className="text-[9px] font-black uppercase tracking-widest text-muted-blue block">Əmək haqqı</span>
-                  <span className="text-sm font-black text-white font-exo">{selectedJob.salary}</span>
+                  <span className="text-[9px] font-black uppercase tracking-widest text-muted-blue block">{tr('Əmək haqqı', 'Sample pay')}</span>
+                  <span className="text-sm font-black text-white font-exo">{displaySalary(selectedJob.salary)}</span>
                 </div>
                 <div>
-                  <span className="text-[9px] font-black uppercase tracking-widest text-muted-blue block">Sizə olan məsafə</span>
+                  <span className="text-[9px] font-black uppercase tracking-widest text-muted-blue block">{tr('Sizə olan məsafə', 'Sample distance')}</span>
                   <span className="text-sm font-black text-white">
-                    {selectedJob.type === 'Məsafəli' ? 'Tamamilə Uzaqdan' : `Təxminən ${selectedJob.distance} km`}
+                    {selectedJob.type === 'Məsafəli' ? tr('Tamamilə uzaqdan', 'Fully remote') : tr('Təxminən ', 'About ') + formatNumber(selectedJob.distance) + ' km'}
                   </span>
                 </div>
               </div>
 
               <div className="space-y-2">
-                <h4 className="text-[10px] font-black uppercase tracking-widest text-teal">İşin Təsviri</h4>
+                <h4 className="text-[10px] font-black uppercase tracking-widest text-teal">{tr('İşin Təsviri', 'Role description')}</h4>
                 <p className="text-xs text-white-soft leading-relaxed">{selectedJob.desc}</p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Benefits list */}
                 <div className="space-y-2">
-                  <h4 className="text-[10px] font-black uppercase tracking-widest text-orange">Sosial Təminatlar</h4>
+                  <h4 className="text-[10px] font-black uppercase tracking-widest text-orange">{tr('Sosial Təminatlar', 'Example benefits')}</h4>
                   <ul className="space-y-1">
                     {selectedJob.benefits.map((b: string, idx: number) => (
                       <li key={idx} className="text-[10px] text-white-soft font-bold flex items-center gap-1.5">
@@ -2985,7 +2777,7 @@ function JobsPanel() {
 
                 {/* Accessibility status */}
                 <div className="space-y-2">
-                  <h4 className="text-[10px] font-black uppercase tracking-widest text-teal">Əlçatımlılıq Göstəriciləri</h4>
+                  <h4 className="text-[10px] font-black uppercase tracking-widest text-teal">{tr('Əlçatımlılıq Göstəriciləri', 'Example access features')}</h4>
                   <ul className="space-y-1">
                     {selectedJob.accessibility.map((a: string, idx: number) => (
                       <li key={idx} className="text-[10px] text-teal font-black uppercase tracking-widest flex items-center gap-1.5">
@@ -2996,22 +2788,7 @@ function JobsPanel() {
                 </div>
               </div>
 
-              <div className="pt-4 flex gap-3">
-                <button 
-                  onClick={() => setSelectedJob(null)}
-                  className="flex-1 py-3.5 bg-white/5 hover:bg-white/10 text-white font-black text-[10px] uppercase tracking-widest rounded-xl transition-all text-center cursor-pointer border border-white/5"
-                >
-                  Bağla
-                </button>
-                <button 
-                  onClick={() => handleApply(selectedJob)}
-                  className="flex-1 py-3.5 bg-orange hover:bg-orange/90 active:scale-95 text-navy font-black text-[10px] uppercase tracking-widest rounded-xl transition-all shadow-lg shadow-orange/20 flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  Müraciət et <ArrowUpRight className="w-4 h-4" />
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
+          </ModalFrame>
         )}
       </AnimatePresence>
     </motion.div>
@@ -3055,6 +2832,7 @@ function LocationPopupContent({
   handleStartNav,
   setIsAuthModalOpen 
 }: LocationPopupContentProps) {
+  const { tr } = useLocale();
   const [activeTab, setActiveTab] = useState<'info' | 'reviews'>('info');
   const [newRating, setNewRating] = useState<number>(5);
   const [hoveredRating, setHoveredRating] = useState<number | null>(null);
@@ -3075,15 +2853,15 @@ function LocationPopupContent({
       setIsAuthModalOpen(true);
       return;
     }
-    if (!newComment.trim()) return;
+    if (!newComment.trim() || newComment.trim().length > 500) return;
     setSubmitting(true);
     try {
       await addDoc(collection(db, 'location_reviews'), {
         locationId: loc.id,
         userId: user.uid,
-        userName: profile?.displayName || user.displayName || 'Anonim',
+        userName: (profile?.displayName || user.displayName || tr('Anonim', 'Anonymous')).trim().slice(0, 120),
         rating: newRating,
-        comment: newComment,
+        comment: newComment.trim(),
         createdAt: serverTimestamp()
       });
       setNewComment('');
@@ -3117,28 +2895,28 @@ function LocationPopupContent({
       <div className="flex border-b border-white/10 gap-2 mb-3">
         <button
           type="button"
-          onClick={() => setActiveTab('info')}
+          aria-pressed={activeTab === 'info'} onClick={() => setActiveTab('info')}
           className={`pb-1.5 text-[9px] uppercase font-black tracking-widest transition-all cursor-pointer ${
             activeTab === 'info' ? 'text-teal border-b-2 border-teal' : 'text-muted-blue hover:text-white'
           }`}
         >
-          Özəlliklər
+          {tr('Xüsusiyyətlər', 'Features')}
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('reviews')}
+          aria-pressed={activeTab === 'reviews'} onClick={() => setActiveTab('reviews')}
           className={`pb-1.5 text-[9px] uppercase font-black tracking-widest transition-all cursor-pointer ${
             activeTab === 'reviews' ? 'text-teal border-b-2 border-teal' : 'text-muted-blue hover:text-white'
           }`}
         >
-          Rəylər ({locReviews.length})
+          {tr('Rəylər', 'Reviews')} ({locReviews.length})
         </button>
       </div>
 
       {/* Tab 1: Info (Features, Verifying, Navigation) */}
       {activeTab === 'info' && (
         <div className="space-y-3">
-          <p className="text-xs text-muted-blue">İlkin məlumat: yerində yoxlama təsdiqlənməyib.</p>
+          <p className="text-xs text-muted-blue">{tr('İlkin məlumat: yerində yoxlama təsdiqlənməyib.', 'Preliminary data: no verified on-site check.')}</p>
           <div className="space-y-1.5 max-h-[100px] overflow-y-auto no-scrollbar">
             {loc.features && loc.features.length > 0 ? (
               loc.features.map((f: string) => (
@@ -3163,7 +2941,7 @@ function LocationPopupContent({
             onClick={() => handleStartNav(loc)}
             className="w-full bg-gradient-to-r from-teal to-teal/80 text-navy font-black text-[9px] uppercase tracking-widest py-2.5 rounded-lg hover:opacity-90 transition-opacity shadow-lg shadow-teal/10 cursor-pointer"
           >
-            Bura Get
+            {tr('İstiqamətə bax', 'View directions')}
           </button>
         </div>
       )}
@@ -3206,6 +2984,8 @@ function LocationPopupContent({
                       key={num}
                       type="button"
                       onClick={() => setNewRating(num)}
+                      aria-label={tr("Qiymət: ", "Rating: ") + num}
+                      aria-pressed={newRating === num}
                       onMouseEnter={() => setHoveredRating(num)}
                       onMouseLeave={() => setHoveredRating(null)}
                       className="text-yellow-500 hover:scale-110 active:scale-95 transition-all outline-none cursor-pointer"
@@ -3221,7 +3001,8 @@ function LocationPopupContent({
                   type="text"
                   value={newComment}
                   onChange={(e) => setNewComment(e.target.value)}
-                  placeholder="Şərhiniz..."
+                  placeholder={tr("Şərhiniz", "Your review")}
+                  aria-label={tr("Məkan haqqında rəy", "Review of this place")}
                   maxLength={500}
                   className="flex-1 bg-navy/80 border border-white/10 rounded-lg px-2 py-1.5 text-[10px] text-white outline-none focus:border-teal/50"
                   required

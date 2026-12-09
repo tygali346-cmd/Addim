@@ -9,3 +9,6 @@ Plan: preserve the existing map-first preview as the baseline, inventory the app
 - 2026-12-09 UTC — Baselines 01–05 saved before any product changes. Next: apply priority fixes in parallel tracks, preserve production.
 
 - 2026-12-09 UTC — International trust pages and shared locale scaffolding drafted; sanitized sample export test passed 2/2. Next: app wiring and integrated verification.
+
+- 2026-12-09 UTC — Scoped Firebase and API hardening completed on the audit branch; synthetic rules tests 5/5 and application contract tests 7/7 passed. Next: comparable browser verification and publication to isolated branch only.
+- 2026-12-09 UTC — Tested 20 isolated AZ/EN guest-state browser snapshots after fixing reported label, contrast and marker target issues: zero selected axe violations. Map reflow passed five viewport widths. No production data touched. Next: owner/staging checks and final integration.

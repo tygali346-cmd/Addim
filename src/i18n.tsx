@@ -13,6 +13,7 @@ function initialLocale() {
   const url = new URL(window.location.href);
   const query = url.searchParams.get('lang');
   if (query && Object.hasOwn(locales, query)) return query;
+  if (/^\/en(?:\/|$)/.test(url.pathname)) return 'en';
   try {
     const saved = window.localStorage.getItem(storageKey);
     if (saved && Object.hasOwn(locales, saved)) return saved;
@@ -35,7 +36,12 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     if (!Object.hasOwn(locales, value)) return;
     setCurrent(value);
     const url = new URL(window.location.href);
-    url.searchParams.set('lang', value);
+    if (value === 'az' || value === 'en') {
+      url.pathname = value === 'en' ? '/en/' : '/';
+      url.searchParams.delete('lang');
+    } else {
+      url.searchParams.set('lang', value);
+    }
     window.history.replaceState(window.history.state, '', url);
   }
   useEffect(() => {
