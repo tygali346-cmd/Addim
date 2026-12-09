@@ -12,3 +12,5 @@ Plan: preserve the existing map-first preview as the baseline, inventory the app
 
 - 2026-12-09 UTC — Scoped Firebase and API hardening completed on the audit branch; synthetic rules tests 5/5 and application contract tests 7/7 passed. Next: comparable browser verification and publication to isolated branch only.
 - 2026-12-09 UTC — Tested 20 isolated AZ/EN guest-state browser snapshots after fixing reported label, contrast and marker target issues: zero selected axe violations. Map reflow passed five viewport widths. No production data touched. Next: owner/staging checks and final integration.
+
+- 2026-12-09 UTC — Keyboard settings smoke passed in both languages (skip link, focus inside the dialog, Escape and restored focus).

@@ -22,7 +22,7 @@ const server=http.createServer(async(req,res)=>{
  const browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
  const suites=[['map',['Xəritə','Accessibility map','Map']],['guide',['Bələdçi','Xidmət bələdçisi','Service guide','Guide']],['volunteer',['Könüllü','Könüllülük','Volunteering','Volunteer']],['jobs',['İş','İş imkanları','Job opportunities','Jobs']],['partners',['Tərəfdaşlar','Partners and funders','Partners']]];
  const records=[];
- for (const locale of ['az','en']) {
+ if (!process.env.ADDIM_KEYBOARD_ONLY) for (const locale of ['az','en']) {
   for (const width of [390,1440]) {
    const p=await browser.newPage();await p.setViewport({width,height:850});await p.setRequestInterception(true);
    p.on('request',r=>r.url().startsWith(origin+'/')||r.url().startsWith('data:')?r.continue():r.abort());
@@ -42,10 +42,10 @@ const server=http.createServer(async(req,res)=>{
   }
  }
  const p=await browser.newPage();await p.setRequestInterception(true);p.on('request',r=>r.url().startsWith(origin+'/')||r.url().startsWith('data:')?r.continue():r.abort());
- for(const width of [360,390,768,1024,1440]) {await p.setViewport({width,height:900});await p.goto(origin+'/');await p.waitForSelector('.explorer-map'); const layout=await p.evaluate(()=>({bodyOverflow:document.documentElement.scrollWidth>innerWidth,map:Math.round(document.querySelector('.explorer-map').getBoundingClientRect().width),list:Math.round(document.querySelector('.explorer-results').getBoundingClientRect().width)})); console.log(JSON.stringify({width,layout}));}
+ if (!process.env.ADDIM_KEYBOARD_ONLY) for(const width of [360,390,768,1024,1440]) {await p.setViewport({width,height:900});await p.goto(origin+'/');await p.waitForSelector('.explorer-map'); const layout=await p.evaluate(()=>({bodyOverflow:document.documentElement.scrollWidth>innerWidth,map:Math.round(document.querySelector('.explorer-map').getBoundingClientRect().width),list:Math.round(document.querySelector('.explorer-results').getBoundingClientRect().width)})); console.log(JSON.stringify({width,layout}));}
  for(const locale of ['az','en']) {
    await p.setViewport({width:390,height:850});
-   await p.goto(origin+(locale==='en'?'/en/':'/'));await p.waitForSelector('main h1');
+   await p.goto(origin+(locale==='en'?'/en/?lang=en':'/?lang=az'));await p.waitForSelector('main h1');
    await p.keyboard.press('Tab');
    const skip=await p.evaluate(()=>document.activeElement.classList.contains('skip-to-content'));
    await p.keyboard.press('Enter');
