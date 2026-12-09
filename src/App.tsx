@@ -892,20 +892,15 @@ function AppContent() {
               exit={{ opacity: 0 }}
               className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-5"
             >
-              {/* Left Column: Metrics & Roadmap */}
+              <h1 className="sr-only">{tr('Addımın icmalı', 'Addım overview')}</h1>
               <section className="md:col-span-3 flex flex-col gap-4">
-                <div className="card-dense order-3 md:order-2">
-                  <h3 className="label-xs mb-4">İnkişaf planı (nümunə)</h3>
-                  <div className="space-y-4">
-                    <DenseProgress label="Faza 1: MVP" percent={100} color="teal" />
-                    <DenseProgress label="Faza 2: Miqyas" percent={64} color="orange" />
-                    <DenseProgress label="Faza 3: Milli" percent={12} color="muted" />
-                  </div>
-                  <div className="mt-6 pt-4 border-t border-teal/10 hidden md:block">
-                    <p className="text-[11px] leading-relaxed text-muted-blue">
-                      ADDIM platforması əlilliyi olan şəxslərin sosial müdafiəsinin rəqəmsallaşdırılması üçün nəzərdə tutulub.
-                    </p>
-                  </div>
+                <div className="card-dense">
+                  <h2 className="text-base font-bold mb-3">{tr('Layihənin vəziyyəti', 'Project status')}</h2>
+                  <ol className="list-decimal list-inside space-y-3 text-sm text-muted-blue">
+                    <li>{tr('İndi: dörd bölməni göstərən prototip.', 'Now: a prototype demonstrating four modules.')}</li>
+                    <li>{tr('Sonra: girişləri yerində yoxlamaq və pilotu tərəfdaşlarla planlaşdırmaq.', 'Next: verify entrances on site and design a pilot with partners.')}</li>
+                    <li>{tr('Pilotdan sonra: nəticələrə əsasən genişlənməni qiymətləndirmək.', 'After a pilot: assess expansion based on measured outcomes.')}</li>
+                  </ol>
                 </div>
               </section>
 
@@ -917,17 +912,13 @@ function AppContent() {
                       <div className="absolute top-1/4 left-1/3 w-2.5 h-2.5 bg-teal rounded-full shadow-[0_0_12px_var(--color-teal)] animate-ping"></div>
                       <div className="absolute top-1/2 left-2/3 w-2.5 h-2.5 bg-orange rounded-full shadow-[0_0_12px_var(--color-orange)] animate-pulse"></div>
                       <div className="absolute bottom-1/4 left-1/2 w-2.5 h-2.5 bg-teal rounded-full shadow-[0_0_12px_var(--color-teal)]"></div>
-                      <div className="flex flex-col items-center justify-center h-full opacity-30 select-none text-center">
-                        <div className="text-4xl md:text-5xl lg:text-7xl font-black text-teal/20 italic tracking-tighter uppercase mb-1">Baku Grid</div>
-                        <div className="text-[9px] md:text-xs text-teal/30 font-bold tracking-[0.2em] md:tracking-[0.3em]">ACCESSIBILITY LAYER</div>
-                      </div>
                     </div>
                   </div>
                   <div className="absolute bottom-3 left-3 right-3 flex justify-between items-center bg-navy/60 backdrop-blur p-2 rounded-lg border border-white/5">
                      <div className="px-2 py-1 bg-navy/80 border border-teal/40 rounded text-[9px] font-bold">
-                       Bakı · demo xəritə
+                       {tr('Bakı · demo xəritə', 'Baku · demo map')}
                      </div>
-                     <button onClick={() => setActivePanel('map')} className="btn-primary-dense px-3 py-1.5 hover:scale-105">XƏRİTƏNİ AÇ</button>
+                     <button onClick={() => setActivePanel('map')} className="btn-primary-dense min-h-11 px-3 py-1.5 hover:scale-105">{tr('Xəritəni aç', 'Open the map')}</button>
                   </div>
                 </div>
 
@@ -1012,7 +1003,7 @@ function AppContent() {
                       <div className="flex items-center justify-between gap-2 mb-3">
                         <div className="flex items-center gap-2">
                           <span className="w-2 h-2 bg-teal rounded-full animate-pulse"></span>
-                          <span className="text-[10px] font-black text-teal uppercase tracking-widest">ADDIM AI KÖMƏKÇİSİ</span>
+                          <span className="text-[10px] font-black text-teal uppercase tracking-widest">{tr('ADDIM AI köməkçisi', 'ADDIM AI assistant')}</span>
                         </div>
                         
                         <div className="flex items-center gap-2">
@@ -1020,14 +1011,14 @@ function AppContent() {
                             type="button"
                             onClick={startLiveVoiceMode}
                             className="flex items-center gap-1 px-2 py-0.5 rounded border border-teal/40 bg-teal/10 hover:bg-teal/25 text-teal text-[8px] font-black tracking-wider transition-all cursor-pointer hover:scale-105 active:scale-95 mr-1"
-                            title="Konkret canlı səsli söhbəti başladın"
+                            title={tr('Canlı səsli söhbəti başladın', 'Start a live voice conversation')}
                           >
                             <Phone className="w-2.5 h-2.5 animate-pulse" />
-                            <span>CANLI ZƏNG (LIVE)</span>
+                            <span>{tr('Canlı söhbət', 'Live voice')}</span>
                           </button>
 
                           {aiLoading ? (
-                            <span className="text-[9px] font-bold text-orange uppercase tracking-widest animate-pulse">Cavab hazırlanır...</span>
+                            <span className="text-[9px] font-bold text-orange uppercase tracking-widest animate-pulse">{tr('Cavab hazırlanır…', 'Preparing a response…')}</span>
                           ) : (
                             <button
                               type="button"
@@ -1050,35 +1041,32 @@ function AppContent() {
                                   ? 'bg-teal/20 border-teal text-teal shadow-[0_0_8px_rgba(0,184,169,0.2)]'
                                   : 'bg-navy/40 border-white/10 text-muted-blue hover:text-white-soft'
                               }`}
-                              title="Cavabları avtomatik səsli oxu"
+                              title={tr('Cavabları avtomatik səsləndir', 'Automatically read responses aloud')} aria-pressed={isTtsEnabled}
                             >
                               {isTtsEnabled ? <Volume2 className="w-2.5 h-2.5 animate-pulse" /> : <VolumeX className="w-2.5 h-2.5" />}
-                              <span>SƏSLİ OXU</span>
+                              <span>{tr('Səsləndir', 'Read aloud')}</span>
                             </button>
                           )}
                         </div>
                       </div>
 
-                      {/* Active Persona Indicator for Normal Text Assistant */}
-                      <div className="flex flex-wrap items-center gap-1.5 mb-3 px-2.5 py-1.5 bg-navy/60 rounded-lg border border-white/5 text-[9px] w-full select-none">
-                      </div>
-                      
-                      <div className="flex items-start justify-between gap-3 text-xs leading-relaxed text-white-soft/80 px-2 border-l-2 border-teal/40 mb-4 h-fit max-h-[160px] overflow-y-auto">
+                      <div role="region" aria-label={tr('Köməkçinin cavabı', 'Assistant response')} tabIndex={0}
+                        className="flex items-start justify-between gap-3 text-xs leading-relaxed text-white-soft/80 px-2 border-l-2 border-teal/40 mb-4 h-fit max-h-[160px] overflow-y-auto">
                         <div className="space-y-1.5 flex-grow pr-1" aria-live="polite">
                           {aiLastQuery && (
                             <div className="text-[9px] font-black text-teal/60 uppercase tracking-widest mb-1.5">
-                              Sualınız: <span className="text-white-soft italic normal-case font-medium font-sans">"{aiLastQuery}"</span>
+                              {tr('Sualınız:', 'Your question:')} <span className="text-white-soft italic normal-case font-medium font-sans">"{aiLastQuery}"</span>
                             </div>
                           )}
                           
                           {aiLoading ? (
                             <div className="flex items-center gap-2 text-teal font-black text-[11px] animate-pulse py-1">
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              <span>Süni İntellekt düşünür... Zəhmət olmasa gözləyin.</span>
+                              <span>{tr('Cavab hazırlanır. Zəhmət olmasa gözləyin.', 'Preparing a response. Please wait.')}</span>
                             </div>
                           ) : (
                             <div className="italic">
-                              {aiResponse || "Salam! Mən sizə əlçatımlı məkanlar, dövlət bələdçiləri, könüllülük proqramı və ya vakansiyalar barədə suallarınızı cavablandıra bilərəm."}
+                              {aiResponse || tr('Köməkçi aktivdirsə, əlçatanlıq xəritəsi, xidmət bələdçisi, könüllülük və iş nümunələri barədə sual verə bilərsiniz.', 'When the assistant is enabled, you can ask about the accessibility map, service guide, volunteering and sample listings.')}
                             </div>
                           )}
                         </div>
@@ -1092,7 +1080,7 @@ function AppContent() {
                                 ? 'bg-orange/20 border-orange text-orange animate-pulse shadow-[0_0_8px_rgba(249,115,22,0.3)]' 
                                 : 'bg-navy/60 border-white/10 text-teal hover:border-teal/50 hover:bg-teal/10'
                             }`}
-                            title={isSpeaking ? "Səsi dayandır" : "Səsli oxutdur"}
+                            aria-label={isSpeaking ? tr('Səsi dayandır', 'Stop reading aloud') : tr('Cavabı səsləndir', 'Read response aloud')}
                           >
                             {isSpeaking ? (
                               <VolumeX className="w-3 h-3 text-orange animate-bounce" />
@@ -1114,10 +1102,10 @@ function AppContent() {
                           disabled={aiLoading || isListening}
                           placeholder={
                             aiLoading 
-                              ? "Süni İntellekt düşünür..." 
+                              ? tr('Cavab hazırlanır…', 'Preparing a response…')
                               : isListening 
-                                ? "Sizi dinləyirəm, danışın..." 
-                                : "Sualınızı yazın və ya səsləndirin..."
+                                ? tr('Dinlənilir…', 'Listening…')
+                                : tr('Sualınızı yazın və ya səsləndirin…', 'Type or dictate your question…')
                           } 
                           className="flex-grow bg-navy border border-teal/20 rounded-lg px-4 py-2 text-xs focus:outline-none focus:border-teal min-w-0 disabled:opacity-50" 
                         />
@@ -1130,7 +1118,7 @@ function AppContent() {
                               ? 'bg-rose-500/25 border-rose-500 text-rose-400 animate-pulse shadow-[0_0_10px_rgba(244,63,94,0.4)] scale-105' 
                               : 'bg-navy/60 border-white/10 text-teal hover:border-teal/50 hover:bg-teal/10 hover:scale-105 active:scale-95'
                           }`}
-                          title={isListening ? "Dinləməni dayandır" : "Mikrofonu aktivləşdir"}
+                          aria-label={isListening ? tr('Dinləməni dayandır', 'Stop listening') : tr('Mikrofonu aktivləşdir', 'Turn on microphone')}
                         >
                           <Mic className="w-4 h-4" />
                         </button>
@@ -1148,32 +1136,16 @@ function AppContent() {
                 </div>
               </section>
 
-              {/* Right Column: Volunteers & Jobs */}
               <section className="md:col-span-3 flex flex-col gap-4 order-4 md:order-3">
                 <div className="card-dense">
-                  <div className="flex justify-between items-center mb-4">
-                     <h3 className="label-xs">Nümunə könüllü profilləri</h3>
-                     <span className="text-[10px] text-teal font-bold tracking-tight">+24</span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-2 md:gap-3">
-                    <DenseListItem name="Anar M." loc="Bakı, 1.2km" initials="AM" gradient="from-teal-500 to-blue-600" />
-                    <DenseListItem name="Səbinə Q." loc="Sumqayıt, 0.5km" initials="SQ" gradient="from-orange-400 to-red-500" />
-                    <div className="hidden md:block">
-                      <DenseListItem name="Rəşad E." loc="Bakı, 3.8km" initials="RE" gradient="from-purple-500 to-indigo-600" />
-                    </div>
-                  </div>
+                  <h2 className="text-base font-bold mb-2">{tr('Könüllülük', 'Volunteering')}</h2>
+                  <p className="text-sm text-muted-blue mb-3">{tr('Nümunə tapşırıqlarla məşq et. Bunlar aktiv könüllü çağırışları deyil.', 'Explore practice tasks. These are not active calls for volunteers.')}</p>
+                  <button type="button" onClick={() => setActivePanel('volunteer')} className="btn-primary-dense min-h-11 px-3">{tr('Məşqlərə bax', 'View practice tasks')}</button>
                 </div>
-
                 <div className="card-dense">
-                  <div className="flex justify-between items-center mb-4">
-                     <h3 className="label-xs">Nümunə iş elanları</h3>
-                     <span className="text-[10px] text-orange font-bold font-exo italic uppercase">DEMO</span>
-                  </div>
-                  <div className="space-y-2 md:space-y-3">
-                    <DenseJobItem title="Məlumat Mərkəzi" company="Kapital Bank" />
-                    <DenseJobItem title="UI/UX Dizayner" company="Pasha Travel" />
-                  </div>
-                  <button onClick={() => setActivePanel('jobs')} className="w-full mt-3 text-[10px] font-black text-teal uppercase tracking-widest hover:underline text-center">Hamısına bax</button>
+                  <h2 className="text-base font-bold mb-2">{tr('İş imkanları', 'Job opportunities')}</h2>
+                  <p className="text-sm text-muted-blue mb-3">{tr('Nümunə elanlara bax. Bunlar hazırda açıq vakansiyalar deyil.', 'Browse sample listings. These are not current vacancies.')}</p>
+                  <button type="button" onClick={() => setActivePanel('jobs')} className="btn-primary-dense min-h-11 px-3">{tr('Nümunələrə bax', 'View sample listings')}</button>
                 </div>
               </section>
             </motion.div>
@@ -1279,53 +1251,6 @@ function TabButton({ active, onClick, label }: { active: boolean, onClick: () =>
     >
       {label}
     </button>
-  );
-}
-
-function DenseProgress({ label, percent, color }: { label: string, percent: number, color: string }) {
-  const colorMap: Record<string, string> = {
-    teal: 'bg-teal',
-    orange: 'bg-gradient-to-r from-orange to-orange-light',
-    muted: 'bg-muted-blue/40'
-  };
-  return (
-    <div className="space-y-2">
-      <div className="flex justify-between text-[10px] font-bold uppercase tracking-tight">
-        <span className={color === 'teal' ? 'text-teal' : color === 'orange' ? 'text-orange' : 'text-muted-blue'}>{label}</span>
-        <span className="text-white">{percent}%</span>
-      </div>
-      <div className="h-1.5 w-full bg-navy rounded-full overflow-hidden">
-        <motion.div 
-          initial={{ width: 0 }}
-          animate={{ width: `${percent}%` }}
-          transition={{ duration: 1 }}
-          className={`h-full ${colorMap[color]}`}
-        />
-      </div>
-    </div>
-  );
-}
-
-function DenseListItem({ name, loc, initials, gradient }: { name: string, loc: string, initials: string, gradient: string }) {
-  return (
-    <div className="flex items-center gap-3 p-2 bg-navy/40 border border-white/5 rounded-lg hover:border-teal/20 transition-colors">
-      <div className={`w-8 h-8 rounded-full bg-gradient-to-tr ${gradient} flex items-center justify-center text-[10px] font-bold text-white`}>
-        {initials}
-      </div>
-      <div>
-        <div className="text-[11px] font-bold text-white-soft">{name}</div>
-        <div className="text-[9px] text-teal font-medium">{loc}</div>
-      </div>
-    </div>
-  );
-}
-
-function DenseJobItem({ title, company }: { title: string, company: string }) {
-  return (
-    <div className="p-3 bg-navy/40 border-l-2 border-orange rounded-r-lg group hover:bg-navy/60 transition-colors cursor-pointer">
-      <div className="text-[11px] font-bold text-white/90 group-hover:text-orange transition-colors">{title}</div>
-      <div className="text-[9px] text-muted-blue mt-1">{company}</div>
-    </div>
   );
 }
 

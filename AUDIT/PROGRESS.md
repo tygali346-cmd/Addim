@@ -20,3 +20,5 @@ Plan: preserve the existing map-first preview as the baseline, inventory the app
 - 2026-12-09 UTC — Recorded bilingual keyboard-only smoke checks for the four core guest modules, using an isolated 390 px viewport.
 
 - 2026-12-09 UTC — Hosted quality workflow 48405171172 passed for the bilingual keyboard checkpoint (0539844). In isolated Chromium at 390 px, after explicitly cutting all network requests, the already-loaded map showed the offline notice and kept BDU search and list-only mode available in both languages. Reload did not restore the app, and no web manifest or registered service worker was present. This is a warm-session fallback, not cold-offline support.
+
+- 2026-12-09 UTC — Replaced the overview's illustrative progress percentages, volunteer count and named employer examples with descriptive pilot stages and clearly labeled module links. Localized the inactive assistant interface without testing or enabling provider calls. Fixed contrast and keyboard access to the response region; all four isolated AZ/EN 390/1440 px overview snapshots passed the selected axe checks with no page overflow.
