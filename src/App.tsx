@@ -128,6 +128,11 @@ const MAP_LOCATIONS = [
   { id:50, name:"Heydər Əliyev pr. Parkı",        addr:"Heydər Əliyev pr., Nizami",       lat:40.4100, lng:49.9000, features:["rampa","parking"],                 rating:4.2, type:"🌳" },
 ];
 
+// Only fetch tiles for the current interactive viewport. Browser caching
+// and origin referrers follow https://operations.osmfoundation.org/policies/tiles/.
+const BASEMAP_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const BASEMAP_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+
 const customIcon = (color: string) => L.divIcon({
   className: 'custom-div-icon',
   html: `<div class="explorer-pin-hit" aria-hidden="true"><span style="background:${color}"></span></div>`,
@@ -1381,6 +1386,8 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
   });
 
   const [mobileView, setMobileView] = useState<'list' | 'map'>('map');
+  const [basemapUnavailable, setBasemapUnavailable] = useState(false);
+  const basemapTileLoaded = useRef(false);
   const mapRef = useRef<HTMLDivElement>(null);
   const navTitleRef = useRef<HTMLHeadingElement>(null);
   const features = [
@@ -1695,6 +1702,9 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
 
         {/* Map Container */}
         <div className="explorer-map" tabIndex={-1} ref={mapRef} role="region" aria-label={tr('Bakı xəritəsi', 'Map of Baku')}>
+          {basemapUnavailable && <div className="absolute inset-x-3 bottom-8 z-[11] rounded-md bg-white px-3 py-2 text-sm text-slate-900 shadow" role="status">
+            {tr('Xəritənin fonu yüklənmədi. Məkanları siyahıdan görə bilərsən.', 'The map background did not load. You can still browse places in the list.')}
+          </div>}
           <MapContainer 
             center={[40.385, 49.848]}
             zoom={12} 
@@ -1703,8 +1713,14 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
             scrollWheelZoom={false}
           >
             <TileLayer
-              url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+              url={BASEMAP_URL}
+              attribution={BASEMAP_ATTRIBUTION}
+              maxZoom={19}
+              eventHandlers={{
+                loading: () => { basemapTileLoaded.current = false; },
+                tileload: () => { basemapTileLoaded.current = true; setBasemapUnavailable(false); },
+                tileerror: () => { if (!basemapTileLoaded.current) setBasemapUnavailable(true); },
+              }}
             />
             {visibleLocations.map(loc => (
               <Marker 
