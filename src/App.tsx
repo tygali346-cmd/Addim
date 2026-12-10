@@ -98,7 +98,7 @@ const MAP_LOCATIONS = [
   { id:20, name:"Flame Towers",                    addr:"Mehdi Hüseyn küç. 1A, Səbail",    lat:40.3598, lng:49.8272, features:["rampa","lift","parking"],           rating:4.3, type:"🏛️" },
   { id:21, name:"Ağ Şəhər Bulvarı",                addr:"Nobel pr., Xətai",                lat:40.3788, lng:49.8864, features:["rampa","parking"],                 rating:4.6, type:"🌳" },
   { id:22, name:"Bakı İdman Sarayı",                addr:"Neftçilər pr., Səbail",           lat:40.3582, lng:49.8335, features:["rampa","lift"],                    rating:4.1, type:"🏟️" },
-  { id:23, name:"Hava Limanı (GYD)",               addr:"Mərdəkan şossesi, Xəzər",         lat:40.4675, lng:50.0467, features:["rampa","lift","wc","parking"],  rating:4.9, type:"✈️" },
+  { id:23, name:"Heydər Əliyev Beynəlxalq Hava Limanı · Terminal 1", addr:"Mərdəkan şossesi, Xəzər", lat:40.4675, lng:50.0467, features:["wc","parking"], rating:4.9, type:"✈️" },
   { id:24, name:"Crystal Hall",                    addr:"Dövlət Bayrağı Meydanı, Səbail",  lat:40.3444, lng:49.8339, features:["rampa","lift","wc","parking"],  rating:4.5, type:"🏟️" },
   { id:25, name:"Müasir İncəsənət Muzeyi",          addr:"Y.Fərzəliyev küç. 5, Xətai",      lat:40.3801, lng:49.8647, features:["rampa","lift","wc"],            rating:4.4, type:"🏛️" },
   { id:26, name:"Milli Kitabxana",                 addr:"Xaqani küç. 29, Səbail",          lat:40.3732, lng:49.8459, features:["rampa","lift","wc"],            rating:4.2, type:"📚" },
@@ -214,6 +214,22 @@ function AppContent() {
   const currentQueueRef = useRef<string[]>([]);
   
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const authOpenerRef = useRef<HTMLElement | null>(null);
+  const changeAuthModal = (open: boolean, trigger?: HTMLElement) => {
+    if (open) {
+      const active = document.activeElement;
+      authOpenerRef.current = trigger ?? (active instanceof HTMLElement && active !== document.body ? active : null);
+      setIsAuthModalOpen(true);
+      return;
+    }
+    const opener = authOpenerRef.current;
+    authOpenerRef.current = null;
+    setIsAuthModalOpen(false);
+    requestAnimationFrame(() => {
+      if (opener?.isConnected && opener.getClientRects().length) opener.focus({ preventScroll: true });
+      else mainRef.current?.focus({ preventScroll: true });
+    });
+  };
   const [isAccessibilityModalOpen, setIsAccessibilityModalOpen] = useState(false);
   const [accSettings, setAccSettings] = useState<AccessibilitySettings>(loadAccessibility);
   
@@ -817,7 +833,7 @@ function AppContent() {
             </button>
             <button type="button"
               className="w-11 h-11 rounded-full bg-navy-lighter border border-teal/20 flex items-center justify-center text-teal"
-              onClick={() => user ? setActivePanel('profile') : setIsAuthModalOpen(true)}
+              onClick={event => user ? setActivePanel('profile') : changeAuthModal(true, event.currentTarget)}
               aria-label={user ? tr('Profil', 'Profile') : tr('Giriş', 'Sign in')}>
               {user ? <UserIcon aria-hidden="true" size={18} /> : <LogIn aria-hidden="true" size={18} />}
             </button>
@@ -858,7 +874,7 @@ function AppContent() {
             </div>
           ) : (
             <button 
-              onClick={() => setIsAuthModalOpen(true)}
+              onClick={event => changeAuthModal(true, event.currentTarget)}
               className="flex items-center gap-2 px-4 py-2 bg-teal text-navy rounded-lg font-exo font-black text-[10px] tracking-widest uppercase hover:scale-105 transition-transform"
             >
               <LogIn className="w-4 h-4" />
@@ -868,7 +884,7 @@ function AppContent() {
         </div>
       </header>
 
-      <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
+      <AuthModal isOpen={isAuthModalOpen} onClose={() => changeAuthModal(false)} />
       <AnimatePresence>
         {isAccessibilityModalOpen && (
           <AccessibilityModal 
@@ -1154,7 +1170,7 @@ function AppContent() {
               key={activePanel}
               className={activePanel === 'map' ? "max-w-[1250px] mx-auto pb-8" : "max-w-5xl mx-auto pb-10"}
             >
-              {activePanel === 'map' && <MapPanel isAuthModalOpen={isAuthModalOpen} setIsAuthModalOpen={setIsAuthModalOpen} />}
+              {activePanel === 'map' && <MapPanel isAuthModalOpen={isAuthModalOpen} setIsAuthModalOpen={changeAuthModal} />}
               {activePanel === 'guide' && <GuidePanel />}
               {activePanel === 'volunteer' && <VolunteerPanel />}
               {activePanel === 'jobs' && <JobsPanel />}
@@ -1302,7 +1318,7 @@ function PhaseProgress({ label, period, percent, color }: { label: string, perio
 
 interface MapPanelProps {
   isAuthModalOpen: boolean;
-  setIsAuthModalOpen: (open: boolean) => void;
+  setIsAuthModalOpen: (open: boolean, trigger?: HTMLElement) => void;
 }
 
 function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
@@ -1373,8 +1389,12 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
     { id: 'wc', label: tr('Əlçatan WC', 'Accessible restroom') },
     { id: 'parking', label: tr('Parkinq', 'Parking') }
   ];
-  const placeName = (loc: { id: number; name: string }) =>
-    language === 'en' && loc.id === 1 ? 'Baku State University' : loc.name;
+  const placeName = (loc: { id: number; name: string }) => {
+    if (language !== 'en') return loc.name;
+    if (loc.id === 1) return 'Baku State University';
+    if (loc.id === 23) return 'Heydar Aliyev International Airport · Terminal 1';
+    return loc.name;
+  };
   const [navMode, setNavMode] = useState(false);
   const [navTarget, setNavTarget] = useState<any>(null);
   const [transportMode, setTransportMode] = useState<'walking' | 'car' | 'public'>('walking');
@@ -1498,7 +1518,7 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
   const search = normalize(searchQuery);
   const visibleLocations = mapLocations.filter(loc => {
     const matchesFilters = activeFilters.every(f => loc.features.includes(f));
-    const aliases = loc.id === 1 ? ' BDU BSU Baku State University' : '';
+    const aliases = loc.id === 1 ? ' BDU BSU Baku State University' : loc.id === 23 ? ' GYD airport Heydar Aliyev Terminal 1' : '';
     return matchesFilters && normalize(loc.name + ' ' + loc.addr + aliases).includes(search);
   });
 
@@ -1644,6 +1664,10 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
                         </dl>
                         <p className="explorer-meta">{tr('Son yerində yoxlama: təsdiqlənməyib', 'Last on-site check: not verified')}</p>
                         {loc.id === 1 && <a className="explorer-source" href="https://bdu.info.az/universitet/kampus" target="_blank" rel="noreferrer">{tr('Ünvan: BDU-nun rəsmi saytı', 'Address source: BSU website')}</a>}
+                        {loc.id === 23 && <>
+                          <a className="explorer-source" href="https://www.airport.az/en/guidelines-for-passengers/1.1.5-1.2.4/" target="_blank" rel="noreferrer">{tr('Rəsmi mənbə: hava limanı (10 dekabr 2026-da baxılıb)', 'Official source: airport (checked 10 Dec 2026)')}</a>
+                          <p className="explorer-meta">{tr('Operator Terminal 1-də əlçatan tualetləri və hava limanında ayrılmış parkinq yerlərini qeyd edir. Parkinqdən girişə müşayiət göstərilmir. Dəstək üçün aviaşirkətlə ən azı 48 saat əvvəl əlaqə saxlayın.', 'The airport lists accessible restrooms in Terminal 1 and designated parking at the airport. There is no escort from parking to the entrance. Request assistance from your airline at least 48 hours ahead.')}</p>
+                        </>}
                         <div className="explorer-card-actions">
                           <button type="button" className="explorer-primary" aria-label={tr('İstiqamətə bax: ', 'View directions: ') + placeName(loc)} onClick={() => handleStartNav(loc)}>
                             <Navigation size={17} aria-hidden="true" />{tr('İstiqamətə bax', 'View directions')}
@@ -2740,7 +2764,7 @@ interface LocationPopupContentProps {
   verifications: any;
   handleVerify: (locId: number, feature: string) => void;
   handleStartNav: (loc: any) => void;
-  setIsAuthModalOpen: (open: boolean) => void;
+  setIsAuthModalOpen: (open: boolean, trigger?: HTMLElement) => void;
 }
 
 function LocationPopupContent({ 
@@ -2943,7 +2967,7 @@ function LocationPopupContent({
               <p className="text-[9px] text-muted-blue mb-2">Rəy bildirmək üçün hesabınıza giriş etməlisiniz.</p>
               <button
                 type="button"
-                onClick={() => setIsAuthModalOpen(true)}
+                onClick={event => setIsAuthModalOpen(true, event.currentTarget)}
                 className="w-full bg-teal/10 text-teal hover:bg-teal hover:text-navy text-[8px] font-black uppercase py-1.5 rounded transition-all cursor-pointer"
               >
                 Daxil Ol

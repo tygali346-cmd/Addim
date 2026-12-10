@@ -1,21 +1,17 @@
-# Addım: one-minute map demo
+# Addım: one-minute English demo
 
-Use the [audit build instructions](../README.md) or an authorized staging preview of [draft PR #3](https://github.com/tygali346-cmd/Addim/pull/3), not the live site, to show these changes. Rehearse once in the presentation language. If network or staging access is uncertain, record the same guest journey locally beforehand. Do not open sign-in, volunteer or jobs during this demo.
+Use the protected staging build or the recorded demo. Do not use production for this rehearsal. Use **GYD Terminal 1** and keep the “Last on-site check: not verified” label visible. The result is based on the airport operator’s published guidance, not Addım fieldwork.
 
-| Time | On screen | What to say in English |
+| Time | On screen | Narration |
 | --- | --- | --- |
-| 0–12 s | Open the map on a phone-sized screen. | “Before visiting a public building, I want to know whether I can get in. Where is the step-free entrance? Is there a lift? A generic ‘accessible’ label is not enough.” |
-| 12–28 s | Search for **BDU**, select **Elevator**, and switch to **List only**. | “With Addım, I can search for a place, filter for the feature I need, and read the same results without using the map.” |
-| 28–43 s | Keep the venue card and its sample-status notice visible. | “This record is a sample, not a verified claim about this building. For the pilot, each check should show the specific entrance, when it was checked, and who verified it.” |
-| 43–60 s | Stay on the card; do not start turn-by-turn directions. | “We’re looking for a local host and a disability-led partner to verify the first five to ten entrances and test whether this information helps people plan a visit.” |
+| 0–11 s | Open the map on a phone-sized screen. | “Before visiting a public place, wheelchair users often have one basic question: can I get in? Addım is a student-built prototype that makes access details easier to find.” |
+| 11–21 s | Search **GYD** and use **List only**. | “Here I search for GYD, the airport code. Addım finds Terminal One, and I switch to a list I can read without using the map.” |
+| 21–31 s | Select **Accessible restroom**. | “I choose accessible restroom. The airport lists these restrooms on every floor of Terminal One. It also lists designated parking at the airport.” |
+| 31–48 s | Open the Terminal 1 result card. | “The card links to the airport guidance and says when we read it. The ramp and lift are still unconfirmed. The airport also says there is no escort from parking to the entrance.” |
+| 48–60 s | Add the **Ramp** filter to show why an unconfirmed result is excluded. | “Next, we want a local host and a disability-led partner to check five to ten entrances on site and test whether this information helps people plan a visit.” |
 
-## Azərbaycanca danışıq mətni
+## Sources and guardrails
 
-1. “İctimai binaya getməzdən əvvəl bilmək istəyirəm: pilləsiz giriş haradadır? Lift varmı? Təkcə ‘əlçatandır’ yazmaq bu suallara cavab vermir.”
-2. “Addım-da BDU-nu axtarıram, ‘Lift’i seçirəm və ‘Yalnız siyahı’ya keçirəm. Xəritədən istifadə etmədən də nəticələri oxuya bilirəm.”
-3. “Bu, nümunə qeyddir, binanın əlçatanlığı yerində təsdiqlənməyib. Pilotda hansı girişin, nə vaxt və kim tərəfindən yoxlandığını göstərmək istəyirik.”
-4. “İlk 5–10 girişi yoxlamaq və məlumatın səfər planlamağa kömək edib-etmədiyini öyrənmək üçün yerli ev sahibi və əlilliyi olan şəxslərin rəhbərlik etdiyi tərəfdaş axtarırıq.”
-
-**Before using verified data:** Follow the [entrance checklist](field-checklist-az.md). Only replace the sample script with a claim about a specific entrance after documenting verification and permission to publish. Never present this as accessible routing or evidence of pilot outcomes.
-
-**Rehearsal evidence:** The map journey (BDU, elevator filter, list-only, directions preview) was exercised by keyboard at 390 px in isolated Chromium in AZ and EN. See the [browser test notes](../AUDIT/FIXES-accessibility.md). This checks the demo controls, not real tiles, actual travel, or hosted preview access.
+- [Official airport accessibility guidance](https://www.airport.az/en/guidelines-for-passengers/1.1.5-1.2.4/), reviewed online 10 December 2026.
+- [Baku venue evidence shortlist](baku-venue-evidence-az.md) and [entrance audit checklist](field-checklist-az.md).
+- Keep the discussion on the map, filter and evidence card. Do not present walking directions as verified accessible routing. Do not claim that Addım has completed on-site verification, deployed a pilot, or signed a partner.
