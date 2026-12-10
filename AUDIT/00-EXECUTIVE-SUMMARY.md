@@ -17,6 +17,18 @@ Addım is a credible prototype for an institution-led accessibility pilot, not a
 | 9 | Performance/offline support and discovery were incomplete | Dependency/metadata improvements and repeatable measurements; see quality notes. A fully offline app and field Core Web Vitals are not verified. |
 | 10 | Partner, privacy and grant materials were missing | Partner information, clearly draft policies, concept note, pilot template, risk register, funder pathways and impact framework. Legal and pilot validation remain. |
 
+## Review decision
+
+- **Ready for prototype review:** open [draft PR #3](https://github.com/tygali346-cmd/Addim/pull/3). [The one-minute AZ/EN demo](../PROPOSAL/demo-60s.md) and [entrance checklist](../PROPOSAL/field-checklist-az.md) show how to present it honestly and then collect verifiable data.
+- **Not ready for public rollout:** the hosted preview requires sign-in. Real provider login/reset, served security headers and App Check enforcement are not verified. Use an isolated Firebase staging project with only synthetic accounts before reevaluating. Do not merge or deploy from these lab results alone.
+
+| Verified evidence | Scope |
+|---|---|
+| 7 app checks and 5 Firebase rule checks; [GitHub quality workflow passed for the demo handoff commit](https://github.com/tygali346-cmd/Addim/actions/runs/48476500767). | Local synthetic identity test also covered registration for two accounts, sign-out, profile separation in the normal UI and password reset; no real emails, providers or staging records. |
+| 20 default and 20 high-contrast guest snapshots had zero selected axe violations. | AZ/EN, 390 and 1440 CSS px, local Chromium. These are two sets of views, not 40 distinct routes. Core guest keyboard journeys were checked at 390 px; no independent WCAG conformance or screen-reader claim. |
+| Median guest LCP 2.96 → 2.18 seconds; initial compressed JS 379.70 → 241.91 kB. | Matched local mobile simulation, three cold pairs, blocked external services. Not a production speed claim. |
+| Existing guest tab kept BDU search and list-only mode after network requests were cut. | A fresh offline reload still failed; do not advertise offline startup. |
+
 ## Priorities
 
 - **Now, 1–3 days of operator work:** establish a separate Firebase staging project; review roles and historical private fields; test actual auth and response headers without enabling paid AI or touching production; approve or leave disabled.

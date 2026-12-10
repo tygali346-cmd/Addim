@@ -30,3 +30,5 @@ Plan: preserve the existing map-first preview as the baseline, inventory the app
 - 2026-12-10 04:00 UTC — GitHub Actions run 48461141784 passed for the volunteering focus fix. Tested the user-facing high-contrast switch and its persistence after route reloads, with 20 isolated AZ/EN guest snapshots and zero selected axe violations. OS forced colours and real assistive technology remain unverified.
 
 - 2026-12-10 05:00 UTC — Rebuilt the branch and reran the AZ/EN keyboard journeys and guest handoff checks, including 50 unverified export rows per format. Added a [one-minute AZ/EN demo script](../PROPOSAL/demo-60s.md) tied to the verified guest UI and the entrance pilot, without claims about physical access.
+
+- 2026-12-10 06:00 UTC — Confirmed the demo handoff commit passed hosted quality checks (48476500767). Added a review decision with verified evidence, separate staging/test gates and the production hold to the executive summary.
