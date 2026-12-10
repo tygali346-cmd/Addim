@@ -10,7 +10,8 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test:rules": "npx --yes firebase-tools@15.38.1 emulators:exec --config firebase.json --project demo-addim \"node --test tests/firebase-rules.test.mjs\"",
-    "test": "node --import tsx --test backend/addim-api.test.ts tests/place-export.test.mjs"
+    "test": "node --import tsx --test backend/addim-api.test.ts tests/place-export.test.mjs tests/staging-config.test.mjs",
+    "build:staging": "vite build --mode staging"
   },
   "dependencies": {
     "@google-cloud/text-to-speech": "^6.4.1",

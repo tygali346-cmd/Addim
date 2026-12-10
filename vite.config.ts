@@ -2,6 +2,8 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig, loadEnv} from 'vite';
+import productionFirebase from './firebase-applet-config.json';
+import {stagingFirebase} from './scripts/staging-config.mjs';
 
 const DEFAULT_ORIGIN = 'https://addim.vercel.app';
 
@@ -17,13 +19,20 @@ function canonicalOrigin(value: string): string {
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', 'VITE_');
   const origin = canonicalOrigin(process.env.VITE_PUBLIC_ORIGIN || env.VITE_PUBLIC_ORIGIN || DEFAULT_ORIGIN);
-  const isProductionSite = (process.env.VERCEL_ENV === 'production' &&
+  const staging = mode === 'staging'
+    ? stagingFirebase(process.env.ADDIM_STAGING_FIREBASE_JSON, process.env.ADDIM_STAGING_PROJECT_ID, productionFirebase.projectId)
+    : null;
+  if (staging && process.env.VERCEL_ENV === 'production') {
+    throw new Error('Refusing to deploy an Addım staging build as Vercel production.');
+  }
+  const isProductionSite = !staging && ( (process.env.VERCEL_ENV === 'production' &&
     `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` === origin) ||
     (process.env.NETLIFY === 'true' && process.env.CONTEXT === 'production' &&
-      process.env.URL?.replace(/\/$/, '') === origin);
+      process.env.URL?.replace(/\/$/, '') === origin));
 
   return {
     build: {
+      ...(staging ? {outDir: 'dist-staging'} : {}),
       rollupOptions: {
         input: {
           az: path.resolve(__dirname, 'index.html'),
@@ -32,6 +41,18 @@ export default defineConfig(({mode}) => {
       },
     },
     plugins: [
+      staging && {
+        name: 'addim-staging-firebase',
+        enforce: 'pre',
+        resolveId(source, importer) {
+          if (source === '../../firebase-applet-config.json' && importer?.endsWith('/src/lib/firebase.ts')) {
+            return '\0addim:staging-firebase';
+          }
+        },
+        load(id) {
+          if (id === '\0addim:staging-firebase') return 'export default ' + JSON.stringify(staging);
+        },
+      },
       react(),
       tailwindcss(),
       {
