@@ -13,3 +13,10 @@ Baseline: `de27d78dcba449139824f5e743cf38f2adc98e99`. These checks describe bran
 `npm ci`, `npm run lint`, `npm test` (7/7) and `npm run build` passed with Node 24. `npm run test:rules` (5/5) passed using Java 21 and isolated Firebase demo project. No production data, paid service call or configuration write was needed. See [blockers](BLOCKERS.md) and [owner steps](OWNER-ACTIONS.md).
 
 Hosted GitHub [quality workflow](https://github.com/tygali346-cmd/Addim/actions/runs/48401726655) succeeded. Vercel reported a successful protected preview build; its login layer prevents evaluating application response headers on that preview without separate authorized test access.
+
+## 10 December verification checkpoint
+
+- GitHub’s [hosted quality run 48436361516](https://github.com/tygali346-cmd/Addim/actions/runs/48436361516) succeeded for the enlarged-text code checkpoint (`e874abd`). The later README correction changes documentation only.
+- The current local guest matrix checked the map, guide, volunteering, jobs and partner page in AZ/EN at 390 and 1440 CSS px: 20 snapshots, zero violations reported by the selected axe rules. The partner screen is loaded via its direct route; the audit now fails loudly for a missing expected navigation control.
+- At 320 CSS px with the application’s 150% text setting, map, overview, guide, volunteering, jobs and the settings dialog stayed within their tested bounds in both languages. The test verifies persistence across reload. This is not an end-to-end screen-reader or browser zoom result.
+- The README now distinguishes the sample modules, optional server services and measured checks from production claims. Licensing and contact information require owner validation before a pilot; the audit did not choose a licence or assert a monitored support address.
