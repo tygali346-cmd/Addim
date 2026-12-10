@@ -7,6 +7,10 @@ const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const root=path.resolve(process.argv[2] ?? 'dist');
+const headerCheck=process.env.ADDIM_CHECK_RESPONSE_HEADERS==='1';
+const vercel=headerCheck?JSON.parse(require('node:fs').readFileSync('vercel.json','utf8')):null;
+const policy=vercel?Object.fromEntries(vercel.headers.find(rule=>rule.source==='/(.*)').headers.map(({key,value})=>[key,value])):{};
+if(headerCheck&&!policy['Content-Security-Policy'])throw Error('Missing configured Content-Security-Policy');
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml'};
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
@@ -14,15 +18,26 @@ const server=http.createServer(async(req,res)=>{
   if(!relative||relative.endsWith('/')) relative+='index.html';
   const local=path.resolve(root,relative);
   if(!local.startsWith(root+'/')) return res.writeHead(404).end();
-  try {const data=await fs.readFile(local);res.writeHead(200,{'Content-Type':mime[path.extname(local)]??'application/octet-stream'}).end(data);}
+  try {const data=await fs.readFile(local);res.writeHead(200,{'Content-Type':mime[path.extname(local)]??'application/octet-stream',...policy}).end(data);}
   catch {res.writeHead(404).end();}
 });
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r)); const origin='http://127.0.0.1:'+server.address().port;
  const browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
 
- const p=await browser.newPage();await p.setViewport({width:390,height:850});p.setDefaultTimeout(6500);
+ const p=await browser.newPage();
+ await p.setViewport({width:390,height:850});p.setDefaultTimeout(6500);
  await p.setRequestInterception(true);p.on('request',r=>r.url().startsWith(origin+'/')||r.url().startsWith('data:')?r.continue():r.abort());
+ const violations=[];
+ if(headerCheck){
+   await p.exposeFunction('notePolicyViolation', directive=>violations.push(directive));
+   await p.evaluateOnNewDocument(()=>document.addEventListener('securitypolicyviolation', e=>window.notePolicyViolation(e.effectiveDirective)));
+   const response=await p.goto(origin+'/');
+   for(const [key,value] of Object.entries(policy)){
+     if(response.headers()[key.toLowerCase()]!==value)throw Error('Missing response header: '+key);
+   }
+ }
+
  // Capture bytes from the actual export buttons, without depending on browser download settings.
  await p.evaluateOnNewDocument(()=>{
    window.addimTestFiles=[];
@@ -66,5 +81,7 @@ const server=http.createServer(async(req,res)=>{
    if(!rows.slice(1).every(r=>r.includes('"unverified"')))throw Error('Missing CSV disclosure');
    console.log(JSON.stringify({locale:tr('az','en'),guestAuthUi:true,unverifiedExportRows:features.length}));
  }
+ if(violations.length)throw Error('CSP directives blocked normal flow: '+violations.join(', '));
+ if(headerCheck)console.log('Configured headers received; no CSP violation events in the isolated guest journeys.');
  await browser.close();server.close();
 })().catch(e=>{console.error(e.message);process.exit(1)});

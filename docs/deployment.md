@@ -8,3 +8,11 @@
 6. Roll back via the prior known-good deployment and reviewed rule version if available. Avoid reintroducing vulnerable rules; prefer isolating the affected operation and restoring safe rules. Do not roll back data or permissions automatically.
 
 A new domain requires coordinated canonical URL, authorized auth origins, allowed API origins, App Check/reCAPTCHA, deployment redirects, sitemap/metadata and provider allowlists. Never put a private key into a Vite/public environment variable.
+
+## Staging isolation before any test sign-in
+
+A Vercel branch preview is not automatically isolated from Firebase. The client in this revision imports `firebase-applet-config.json` at build time. Do not submit accounts or data to a preview until its compiled client configuration is confirmed to name a dedicated non-production Firebase project and database. Set the separate project's public client configuration in the staging build only; never upload an admin key. Confirm that the Firebase auth handler origin in the staging CSP matches that project's own auth domain, not the default production host. Keep the preview access-controlled, AI/TTS off and App Check enforcement off initially.
+
+Use synthetic accounts to verify email sign-in and password reset on that isolated build. If Google sign-in is enabled for the project, verify it there as a separate case. Check the headers from the actual app response after the preview sign-in gate, and record the deployment and commit. Verify App Check metrics before enforcing any product; never use a debug token in the hosted build. The local smoke check below does not replace any of these gates.
+
+For an isolated browser smoke of the configured response headers, build the app, then run `ADDIM_CHECK_RESPONSE_HEADERS=1 ADDIM_AUDIT_TOOLS=/path/to/tools CHROME_PATH=/path/to/chromium node scripts/audit-guest-handoff.cjs dist`. This serves the headers locally, blocks external requests and checks AZ/EN guest navigation, auth dialogs without submission, and sample exports.
