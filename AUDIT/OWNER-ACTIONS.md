@@ -1,0 +1,11 @@
+# Owner actions, in order
+
+- [ ] Establish a separate Firebase staging project or emulator and agree who is the accountable operator. Verify which rules and revisions are actually deployed. Don't copy production disability-related, account, or feedback data into test.
+- [ ] Review existing legitimate moderators and assign their privileges through the trusted Admin SDK/console workflow, never through a self-editable profile. Plan audit/removal of historical PIN fields and review for possible exposure; do not export or reuse such values. Configure genuine provider MFA only if supported.
+- [ ] Confirm Firebase authorized domains, email verification/password reset and account enumeration protection. Agree documented production and explicit preview hosts.
+- [ ] Validate CSP and critical flows on staging with the actual Firebase, map and voice configuration. Review rotated/restricted production credentials where exposure is established; keep Gemini and cloud speech credentials on the server.
+- [ ] Before enabling paid AI/TTS, set provider budgets, sustainable distributed rate limiting, timeouts, private logs and incident contacts; test privacy notices and keep untested flows disabled.
+- [ ] Register App Check for the staging and public app, set the flag and public site key, verify request metrics, and enforce each applicable product only after test/staged success. Confirm rollback. See [Firebase App Check](https://firebase.google.com/docs/app-check/web/recaptcha-enterprise-provider).
+- [ ] Confirm legal operator, private contact and feedback channel, processors/transfer basis, retention/deletion, and incident response. Replace drafts only after qualified review. Enable GitHub private vulnerability reporting or set a monitored private inbox; publish only the contact you authorize.
+- [ ] Ask disability-led partners to co-design the pilot and confirm the first 5–10 physical-access records, source permissions and expiry. Start with a single district. Confirm demo metrics and the funder application criteria before any submission.
+- [ ] Approve the production merge/deploy separately. If moving to a custom domain, align DNS, CORS/API origin, CSP, auth/App Check domains and canonical metadata.

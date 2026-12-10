@@ -1,0 +1,36 @@
+# Verification fragment — accessibility, UX, and prototype disclosure
+
+Scope: `src/App.tsx`, `src/index.css`, `src/components/AccessibilityModal.tsx`, and `src/components/ModalFrame.tsx`. Changes are on the audit branch only.
+
+| Baseline IDs | Plan and changes | Evidence / limits |
+|---|---|---|
+| A11Y-01/02, UX-03/07 | Native modal dialogs for settings, place suggestions, volunteer practice and sample job details. Accessible close labels plus real job details buttons. Removed placeholder video flows and inactive “read more” links instead of publishing unrelated media. | Typecheck and production build pass. Native dialog names, Escape, focus return and Tab containment still require preview/AT verification; sign-in/profile are handled separately. |
+| A11Y-03/04/09 | Main skip link, shared focus styles, live toast text, button names with place title, labeled search/assistant/review/suggestion inputs, pressed states and form feedback. Removed global interference with selection, copy and context menus. | Typecheck, build and diff whitespace check pass. Not a proof of complete keyboard or screen-reader coverage. |
+| A11Y-05, UX-01/04 | Global AZ/EN switch in the shell, locale shared with map, accessibility settings, guide, volunteer, jobs, visible demo labels and public page links; public query links preserve language. | Build passes. Guide topics/resources, volunteer sample profiles/practice and job examples/filters/details now have bilingual visible text. Proper nouns are kept; skill/work-arrangement identifiers are stable across locale switches. Legacy assistant/overview copy, some map contributor/review/status text, profile and sign-in surfaces remain partly Azerbaijani. Browser test for persisted locale and direct public links is pending; do not claim complete bilingual parity. |
+| A11Y-06/07/08 | Stronger search border and shared focus tokens, corrected white/orange guide pairing, native control selection states, lasting 100/125/150% text preferences, reading font setting and reduced-motion support for OS and in-app setting. | Build passes; complete contrast audit, reflow at 320 CSS px/400% and real screen-reader checks are unmeasured. Some legacy fixed-pixel text still needs conversion. |
+| UX-02/06/07/09 | Disclose sample records and route limits, distinguish jobs from real applications, remove unsupported volunteer counts/success promises, keep practice points local, remove mood-inference claims, and export immutable public prototype points only. | Static code and build checked; should smoke-test downloads and preview interactions. Does not certify an accessible route, verify a venue in person, or submit an application. |
+| Security integration UX | Signed-in capped review query, display name/comment/suggestion lengths, no fake PIN gate or badge, authenticated speech proxy and supported locale forwarded. | Build passes; use separate security verification and deployment documentation for policy evidence. |
+
+Quick guest QA sequence: Skip to main; BDU search + Lift/accessible restroom; list-only + details; place suggestion dialog open/Escape and focus return; change text and motion preferences then reload; language switch then open partners/privacy direct link; Job details opens from keyboard and clearly says no application; download CSV/GeoJSON and confirm sample/unverified fields. Keep any test uploads and writes in synthetic fixtures, not in production.
+
+## Repeatable isolated browser audit
+
+Run `npm run build` and then, with Puppeteer Core 24.43.1 and axe-core 4.14.1 in a separate tools folder, run `ADDIM_AUDIT_TOOLS=/path/to/tools CHROME_PATH=/path/to/chromium node scripts/audit-axe.cjs dist`. Tested with Chromium 158. The runner serves built files on loopback and blocks every external request. No production accounts, tile traffic or data are touched.
+
+At 390 and 1440 px, AZ and EN, 20 guest-state snapshots passed the selected WCAG 2/2.1/2.2 axe A/AA tags: map, guide, volunteering, jobs, partners (0 violations on all measured snapshots). During iteration the tool flagged two visible/accessibility-name mismatches, 33–34 undersized marker hit areas on the map, and contrast loss while content faded in. The final pass followed matching language controls, larger hit areas, removing transient route fades, and using the brand's own text for the accessible name. At 360/390/768/1024/1440 px, no horizontal overflow occurred in the default map view.
+
+This is not conformance: authenticated paths, user-created content, real tiles/media, screen readers, high zoom, OS forced colours, manual WCAG criteria, device differences and full keyboard journeys have not all been verified. See `AUDIT/03-accessibility.md` and `AUDIT/OWNER-ACTIONS.md`.
+
+The isolated 390 px keyboard smoke test passed in AZ and EN: first Tab reached the skip link, Enter reached the main region, the settings dialog contained tab focus, and Escape closed it and restored its opener. Use `ADDIM_KEYBOARD_ONLY=1` with the same runner to replay these checks.
+
+Additional public-information pass (same axe version, guest, two widths and languages) checked 32 snapshots across the map, partner page and six trust/status pages, with zero selected automated violations. Run the supplied runner with `ADDIM_AUDIT_TRUST=1` to switch the audited route set. This pass is separate from the core 20-snapshot matrix and overlaps in map/partners coverage.
+
+A wider 390 px keyboard-only guest smoke pass also succeeded in AZ and EN: reach map search, find BDU, activate the Lift filter and list-only mode, open directions preview and receive focus; reach an external guide link without navigating away; open and dismiss the volunteering practice and a sample job details dialog. The test blocks network calls to external services. It does not complete a real volunteer activity, submit an application, or operate authenticated flows. Re-run with the same tools and variables using `node scripts/audit-keyboard-journeys.cjs dist`.
+
+The isolated guest handoff smoke (`node scripts/audit-guest-handoff.cjs dist`, same tools and variables) verifies privacy-page AZ/EN switching and persistence after reload, the sign-in and sign-up UI including Escape dismissal in both languages, and the export buttons' actual blobs (50 fixture rows in both CSV and GeoJSON, unverified status on every row). It does not submit credentials, send recovery email, call a provider, or verify staging sign-in. External requests remain blocked.
+
+The completed volunteering flow now moves focus to the next question or completion heading. The keyboard runner answers all three questions in both languages, verifies each focus move and the “no application sent” notice, and closes using the completion button. It also checks Escape before starting. This is a local exercise, not a volunteer application.
+
+### High-contrast guest checks
+
+Run the isolated browser audit with `ADDIM_AUDIT_HIGH_CONTRAST=1`. The runner opens the settings UI, selects High contrast, and checks that the setting stays on after loading each route. All 20 snapshots (map, guide, volunteering, jobs and partners, AZ/EN at 390/1440 CSS px) showed zero violations under the selected axe tags and no page overflow. This is the in-app mode, not Windows forced colours, a complete manual contrast review or screen-reader certification.

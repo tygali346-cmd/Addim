@@ -1,130 +1,76 @@
-import React from 'react';
-import { motion } from 'motion/react';
-import { Accessibility, Sparkles, Eye, Filter, X } from 'lucide-react';
+import { Accessibility, X } from 'lucide-react';
+import { useLocale } from '../i18n';
+import { ModalFrame } from './ModalFrame';
+
+export interface AccessibilitySettings {
+  fontSize: 100 | 125 | 150;
+  contrast: 'normal' | 'high';
+  colorBlindness: 'none' | 'grayscale' | 'protanopia' | 'deuteranopia' | 'tritanopia';
+  reduceMotion: boolean;
+  readingFont: boolean;
+}
 
 interface AccessibilityModalProps {
   onClose: () => void;
-  settings: {
-    fontSize: number;
-    contrast: string;
-    colorBlindness: string;
-  };
-  setSettings: (settings: any) => void;
+  settings: AccessibilitySettings;
+  setSettings: (settings: AccessibilitySettings) => void;
 }
 
 export function AccessibilityModal({ onClose, settings, setSettings }: AccessibilityModalProps) {
+  const { tr } = useLocale();
+  const title = tr('Əlçatanlıq ayarları', 'Accessibility settings');
+  const colorFilters = [
+    ['none', tr('Yoxdur', 'None')], ['grayscale', tr('Ağ-qara', 'Grayscale')],
+    ['protanopia', tr('Protanopiya', 'Protanopia')], ['deuteranopia', tr('Deyteranopiya', 'Deuteranopia')],
+    ['tritanopia', tr('Tritanopiya', 'Tritanopia')]
+  ] as const;
   return (
-    <motion.div 
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[2000] bg-navy/90 backdrop-blur-xl flex items-center justify-center p-0 sm:p-4"
-      onClick={onClose}
-    >
-      <motion.div 
-        initial={{ scale: 0.9, y: 20 }}
-        animate={{ scale: 1, y: 0 }}
-        exit={{ scale: 0.9, y: 20 }}
-        className="w-full max-w-lg card min-h-screen sm:min-h-0 sm:max-h-[90vh] flex flex-col overflow-hidden relative rounded-none sm:rounded-[2.5rem]"
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="p-6 md:p-8 border-b border-white/5 bg-gradient-to-br from-teal/10 to-transparent shrink-0">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-10 h-10 rounded-xl bg-teal/20 text-teal flex items-center justify-center">
-              <Accessibility className="w-6 h-6" />
-            </div>
-            <h3 className="font-exo font-black text-2xl uppercase italic text-white leading-none">Əlçatanlıq Ayarları</h3>
-          </div>
-          <p className="text-muted-blue text-sm">Platformanı ehtiyaclarınıza uyğun tənzimləyin.</p>
+    <ModalFrame label={title} onClose={onClose} className="max-w-lg">
+      <header className="mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+        <div>
+          <h2 className="mb-2 flex flex-wrap items-center gap-2 text-lg font-bold [overflow-wrap:anywhere]"><Accessibility aria-hidden="true" className="shrink-0" />{title}</h2>
+          <p className="text-sm text-muted-blue">{tr('Dəyişikliklər bu cihazda saxlanılır.', 'Changes are saved on this device.')}</p>
         </div>
-
-        <div className="p-6 md:p-8 space-y-6 md:space-y-8 flex-grow overflow-y-auto">
-          {/* Font Size */}
-          <div className="space-y-4">
-            <label className="text-[10px] font-black text-muted-blue uppercase tracking-widest flex items-center gap-2">
-              <Sparkles className="w-3 h-3 text-teal" /> Şrift Ölçüsü
-            </label>
-            <div className="flex gap-2">
-              {[100, 125, 150].map((size) => (
-                <button 
-                  key={size}
-                  onClick={() => setSettings({ ...settings, fontSize: size })}
-                  className={`flex-1 py-3 rounded-xl border text-sm font-bold transition-all
-                    ${settings.fontSize === size 
-                      ? 'bg-teal/10 border-teal text-teal' 
-                      : 'bg-navy-lighter border-white/10 text-muted-blue hover:border-teal/20'}`}
-                >
-                  {size}%
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Contrast */}
-          <div className="space-y-4">
-            <label className="text-[10px] font-black text-muted-blue uppercase tracking-widest flex items-center gap-2">
-              <Eye className="w-3 h-3 text-teal" /> Kontrast
-            </label>
-            <div className="flex gap-2">
-              {['normal', 'high'].map((c) => (
-                <button 
-                  key={c}
-                  onClick={() => setSettings({ ...settings, contrast: c })}
-                  className={`flex-1 py-3 rounded-xl border text-sm font-bold uppercase tracking-wider transition-all
-                    ${settings.contrast === c 
-                      ? 'bg-teal/10 border-teal text-teal' 
-                      : 'bg-navy-lighter border-white/10 text-muted-blue hover:border-teal/20'}`}
-                >
-                  {c === 'normal' ? 'Normal' : 'Yüksək'}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Color Blindness */}
-          <div className="space-y-4">
-            <label className="text-[10px] font-black text-muted-blue uppercase tracking-widest flex items-center gap-2">
-              <Filter className="w-3 h-3 text-teal" /> Rəng Filtrləri
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { id: 'none', label: 'Yoxdur' },
-                { id: 'grayscale', label: 'Ağ-Qara' },
-                { id: 'protanopia', label: 'Protanopiya' },
-                { id: 'deuteranopia', label: 'Deuteranopiya' },
-                { id: 'tritanopia', label: 'Tritanopiya' },
-              ].map((filter) => (
-                <button 
-                  key={filter.id}
-                  onClick={() => setSettings({ ...settings, colorBlindness: filter.id })}
-                  className={`py-3 rounded-xl border text-[11px] font-bold uppercase transition-all
-                    ${settings.colorBlindness === filter.id 
-                      ? 'bg-teal/10 border-teal text-teal' 
-                      : 'bg-navy-lighter border-white/10 text-muted-blue hover:border-teal/20'}`}
-                >
-                  {filter.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="p-6 bg-navy border-t border-white/5 flex gap-4 sticky bottom-0 z-10 shrink-0">
-          <button 
-            onClick={onClose}
-            className="w-full py-4 bg-teal text-navy font-black text-xs uppercase tracking-widest rounded-xl hover:scale-[1.02] transition-transform active:scale-95 shadow-lg shadow-teal/20"
-          >
-            Tətbiq Et
-          </button>
-        </div>
-
-        <button 
-          onClick={onClose}
-          className="absolute top-6 right-6 text-muted-blue hover:text-white transition-colors"
-        >
-          <X className="w-6 h-6" />
+        <button type="button" autoFocus aria-label={tr('Bağla', 'Close')} onClick={onClose} className="a11y-choice">
+          <X aria-hidden="true" size={18} />
         </button>
-      </motion.div>
-    </motion.div>
+      </header>
+      <div className="space-y-5">
+        <fieldset>
+          <legend className="mb-2 font-bold">{tr('Mətn ölçüsü', 'Text size')}</legend>
+          <div className="flex flex-wrap gap-2">
+            {([100, 125, 150] as const).map(size => (
+              <button type="button" key={size} className="a11y-choice" aria-pressed={settings.fontSize === size}
+                onClick={() => setSettings({ ...settings, fontSize: size })}>{size}%</button>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend className="mb-2 font-bold">{tr('Kontrast', 'Contrast')}</legend>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="a11y-choice" aria-pressed={settings.contrast === 'normal'}
+              onClick={() => setSettings({ ...settings, contrast: 'normal' })}>{tr('Normal', 'Standard')}</button>
+            <button type="button" className="a11y-choice" aria-pressed={settings.contrast === 'high'}
+              onClick={() => setSettings({ ...settings, contrast: 'high' })}>{tr('Yüksək', 'High')}</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend className="mb-2 font-bold">{tr('Rəngi fərqləndirmə filtri', 'Color-vision filter')}</legend>
+          <div className="flex flex-wrap gap-2">
+            {colorFilters.map(([id, label]) => (
+              <button type="button" key={id} className="a11y-choice" aria-pressed={settings.colorBlindness === id}
+                onClick={() => setSettings({ ...settings, colorBlindness: id })}>{label}</button>
+            ))}
+          </div>
+        </fieldset>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="a11y-choice" aria-pressed={settings.reduceMotion}
+            onClick={() => setSettings({ ...settings, reduceMotion: !settings.reduceMotion })}>{tr('Hərəkəti azalt', 'Reduce motion')}</button>
+          <button type="button" className="a11y-choice" aria-pressed={settings.readingFont}
+            onClick={() => setSettings({ ...settings, readingFont: !settings.readingFont })}>{tr('Sadə şrift', 'Reading-friendly font')}</button>
+        </div>
+        <button type="button" className="a11y-choice" onClick={onClose}>{tr('Hazırdır', 'Done')}</button>
+      </div>
+    </ModalFrame>
   );
 }

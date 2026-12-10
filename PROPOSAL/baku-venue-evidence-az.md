@@ -1,0 +1,18 @@
+# Addım pilotu: Bakı üzrə 7 məkan və giriş nöqtəsi
+
+Mənbələrə 10 dekabr 2026-da onlayn baxılıb. **Heç biri Addım komandası tərəfindən yerində yoxlanılmayıb.** Operatorun məlumatı və Ombudsmanın əvvəlki müşahidəsi bugünkü vəziyyətin zəmanəti deyil. Aşağıdakı siyahı təqdimat və sahə yoxlaması üçündür, əlçatan marşrut tövsiyəsi deyil.
+
+| Məkan | Mənbədə nə var | Yerində nəyi dəqiqləşdirmək lazımdır |
+|---|---|---|
+| **Heydər Əliyev Beynəlxalq Hava Limanı, Terminal 1** | [Hava limanının rəsmi bələdçisi](https://www.airport.az/en/guidelines-for-passengers/1.1.5-1.2.4/) Terminal 1-in bütün mərtəbələrində əlçatan tualetləri, hava limanında ayrılmış parkinq yerlərini göstərir. Parkinqdən girişə müşayiət yoxdur; dəstəyi ən azı 48 saat əvvəl aviaşirkətdən istəmək tövsiyə olunur. | Parkinqdən konkret girişə pilləsiz yol, rampa və lift. **Demo üçün seçilib.** |
+| **Park Bulvar** | [Ombudsmanın hesabatı, PDF s. 10–11](https://ombudsman.az/storage/glNOLHUXIkGe359XguUFfbpvxAJ8ISXIHP3CzDtr.pdf#page=10): yan girişdə 5° pandus, giriş və lift qapılarında 80 sm keçid, liftdə Brayl düymələri qeyd edilib. Yoxlama zamanı 1–3-cü mərtəbələrdə işarələnmiş əlçatan sanitar qovşaqlar işləmirdi. | Yan girişin dəqiq yeri, açıq saatlar, lift və tualetin cari vəziyyəti, parkinq. |
+| **Dəniz Mall** | [Hesabat, PDF s. 14–15](https://ombudsman.az/storage/glNOLHUXIkGe359XguUFfbpvxAJ8ISXIHP3CzDtr.pdf#page=14): əlçatan tualet müşahidə edilib; bulvar tərəfdən yaxınlaşmada maneələr barədə istifadəçi məlumatı qeyd olunub. [Operator](https://www.denizmall.az/en/services/) məlumat masasından təkərli oturacaqla bağlı kömək istəməyi göstərir. | Mikayıl Hüseynov prospekti 26b-də pilləsiz giriş, lift, parkinq və tualetin cari işi. Bu məkan prototipdəki **Dəniz Vağzalı** kartı ilə eyni deyil. |
+| **Dənizkənarı Milli Park, ictimai tualetlər** | [Hesabat, PDF s. 11–12](https://ombudsman.az/storage/glNOLHUXIkGe359XguUFfbpvxAJ8ISXIHP3CzDtr.pdf#page=11) baxılan tualetlərdə pilləli giriş və ayrı-ayrı panduslarda maillik, örtük və tutacaq problemləri göstərir. | Konkret tualeti ayrıca xəritələmək; nəticəni bütün bulvara aid etməmək. |
+| **Fəvvarələr meydanı, ictimai tualet** | [Hesabat, PDF s. 19](https://ombudsman.az/storage/glNOLHUXIkGe359XguUFfbpvxAJ8ISXIHP3CzDtr.pdf#page=19): yaxınlaşmada pandus olsa da, tualetin girişində pilləkən müşahidə edilib. | Alternativ pilləsiz girişin olub-olmaması və cari iş rejimi. |
+| **Qız qalasının qarşısı** | [Hesabat, PDF s. 16](https://ombudsman.az/storage/glNOLHUXIkGe359XguUFfbpvxAJ8ISXIHP3CzDtr.pdf#page=16): təmirdən sonra pillələrin yanında pandus qeyd edilib. | Maillik, eni və üst səth. Qalanın daxilinə giriş barədə bu mənbə kifayət etmir. |
+| **Four Seasons-dan bulvara yeraltı keçid** | [Hesabat, PDF s. 15](https://ombudsman.az/storage/glNOLHUXIkGe359XguUFfbpvxAJ8ISXIHP3CzDtr.pdf#page=15): baxışda platforma liftləri işləmirdi və aşağıda pillələr qalırdı. | Liftlərin cari vəziyyəti və səth səviyyəsində alternativ. Bu nəticə hotelin girişinə aid deyil. |
+
+Ombudsmanın [14 aprel 2026 tarixli açıqlaması](https://ombudsman.az/en/news/2462) hesabatın dərcini elan edir; bunu hər obyektin ölçülmə tarixi kimi götürməyin.
+
+## Yerində yoxlama üçün qeyd
+**Məkan və konkret giriş → tarix/saat → giriş şəkli (icazə ilə) → fasiləsiz pilləsiz yol → ən dar keçid (sm) → pandusun mailliyi və tutacaq → liftin işləkliyi → açıq və işlək əlçatan WC → ayrılmış parkinqdən girişə yol → nəyi yoxlaya bilmədik.** Real gedişi könüllü iştirakçılarla və aydın razılıqla müşahidə edin. Pilot üçün əvvəlcə Park Bulvar, Dəniz Mall, Qız qalasının qarşısı, Fəvvarələr meydanı WC və bulvardakı bir konkret WC eyni marşrutda toplana bilər.
