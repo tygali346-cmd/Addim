@@ -65,3 +65,18 @@ The latest integrated local snapshot removes the legacy routing and cluster impo
 | Total Blocking Time | 238 ms | 211 ms |
 
 The initial uncompressed JS fell 17.3%, while gzip grew 2.5%. The local LCP median improved but remains far above the 2.5 s target. Report neither as a production result. The test blocked real services and does not validate search ranking, live accessibility, or network reliability on a real phone.
+
+### Guest map startup: defer the database SDK
+
+The public prototype map now loads without the Firebase **Firestore** library. Authentication still starts normally, and signed-in map reviews, profile reads, and manual contributions load the database chunk on demand. Re-ran seven application contracts, the bilingual keyboard/guest smoke tests, and the two-account loopback registration, profile, and password-recovery fixture. These are not hosted Firebase or OAuth tests.
+
+Compared builds immediately before (`1a65133`) and after this change. In isolated Chromium, three paired cold runs used a 390 × 844 mobile viewport, 4× CPU slowdown, 150 ms latency, 1.6 Mbit/s downlink, gzip and blocked external services. The guest launch did not request the deferred chunk in any candidate run. The all-local test measures the prototype under controlled conditions, not real tiles, field Core Web Vitals or the earlier Lighthouse profile.
+
+| Metric | Before | After |
+|---|---:|---:|
+| Initial minified JS (Vite) | 1,372.87 kB | 852.85 kB |
+| Initial gzipped JS (Vite) | 379.70 kB | 241.91 kB |
+| Median local largest contentful paint | 2,964 ms | 2,176 ms |
+| Median local time to displayed map search | 2,960 ms | 2,179 ms |
+
+Repeat with `ADDIM_AUDIT_GZIP=1 node scripts/audit-mobile-startup.cjs /path/to/before/dist /path/to/after/dist` and the same browser environment variables as the accessibility audit. This does not confirm the live 2.5 s target or full offline support. The first sign-in still downloads the database chunk and may take longer over slower links.

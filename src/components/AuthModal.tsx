@@ -3,8 +3,7 @@ import {
   signInWithPopup, GoogleAuthProvider, createUserWithEmailAndPassword,
   signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, type User
 } from 'firebase/auth';
-import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
-import { auth, db } from '../lib/firebase';
+import { auth } from '../lib/firebase';
 import { useLocale } from '../i18n';
 import { useAuth } from '../context/AuthContext';
 import { motion } from 'framer-motion';
@@ -36,6 +35,7 @@ export function AuthModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
   if (!isOpen) return null;
 
   const initializeProfile = async (user: User, name?: string) => {
+    const { db, doc, getDoc, setDoc, serverTimestamp } = await import('../lib/firestore');
     const profileRef = doc(db, 'users', user.uid);
     const profile = await getDoc(profileRef);
     if (!profile.exists() && user.email) {

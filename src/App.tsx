@@ -64,8 +64,6 @@ import {
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { MapContainer, TileLayer, Marker, Popup, useMap, Tooltip, Polyline, CircleMarker } from 'react-leaflet';
 import L from 'leaflet';
-import { collection, addDoc, serverTimestamp, doc, updateDoc, increment, arrayUnion, onSnapshot, query, orderBy, limit } from 'firebase/firestore';
-import { db } from './lib/firebase';
 import { askGemini, fetchSpeechAudio } from './geminiService';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AuthModal } from './components/AuthModal';
@@ -1323,18 +1321,17 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
     setAllReviews([]);
     setReviewError(false);
     if (!user) return;
-    const q = query(collection(db, 'location_reviews'), orderBy('createdAt', 'desc'), limit(100));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const list: any[] = [];
-      snapshot.forEach((doc) => {
-        list.push({ id: doc.id, ...doc.data() });
-      });
-      setAllReviews(list);
-    }, (error) => {
-      setReviewError(true);
-      console.error("Failed to load location reviews:", error.code);
-    });
-    return () => unsubscribe();
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    const fail = () => { if (active) setReviewError(true); };
+    void import('./lib/firestore').then(({ db, collection, query, orderBy, limit, onSnapshot }) => {
+      if (!active) return;
+      const q = query(collection(db, 'location_reviews'), orderBy('createdAt', 'desc'), limit(100));
+      unsubscribe = onSnapshot(q, snapshot => {
+        if (active) setAllReviews(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+      }, fail);
+    }).catch(fail);
+    return () => { active = false; unsubscribe?.(); };
   }, [user]);
 
   // Local storage for map locations and verifications
@@ -1429,6 +1426,7 @@ function MapPanel({ isAuthModalOpen, setIsAuthModalOpen }: MapPanelProps) {
 
     if (user) {
       try {
+        const { db, doc, updateDoc } = await import('./lib/firestore');
         const userRef = doc(db, 'users', user.uid);
         const currentXp = profile?.xp || 0;
         const currentVerifiedCount = (profile?.verifiedCount || 0) + 1;
@@ -1778,6 +1776,7 @@ function SuggestLocationModal({ onClose }: { onClose: () => void }) {
     setError(null);
 
     try {
+      const { db, addDoc, collection, serverTimestamp } = await import('./lib/firestore');
       await addDoc(collection(db, 'suggested_locations'), {
         ...formData,
         name, addr,
@@ -2781,6 +2780,7 @@ function LocationPopupContent({
     if (!newComment.trim() || newComment.trim().length > 500) return;
     setSubmitting(true);
     try {
+      const { db, addDoc, collection, serverTimestamp } = await import('./lib/firestore');
       await addDoc(collection(db, 'location_reviews'), {
         locationId: loc.id,
         userId: user.uid,

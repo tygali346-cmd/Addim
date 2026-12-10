@@ -1,10 +1,10 @@
 import { initializeApp } from 'firebase/app';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
+export const firestoreDatabaseId = firebaseConfig.firestoreDatabaseId;
 const env = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env;
 const appCheckEnabled = env.VITE_APP_CHECK_ENABLED === 'true';
 const siteKey = env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY?.trim();
@@ -16,5 +16,4 @@ export const appCheck = appCheckEnabled && siteKey
     isTokenAutoRefreshEnabled: true,
   })
   : null;
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);

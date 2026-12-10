@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User, signOut as firebaseSignOut } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
-import { auth, db } from '../lib/firebase';
+import { auth } from '../lib/firebase';
 
 interface AuthContextType {
   user: User | null;
@@ -27,6 +26,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     try {
+      const { db, doc, getDoc } = await import('../lib/firestore');
+      if (latestRead.current !== request || auth.currentUser?.uid !== currentUser.uid) return;
       const snap = await getDoc(doc(db, 'users', currentUser.uid));
       if (latestRead.current === request && auth.currentUser?.uid === currentUser.uid) {
         const { displayName, bio, location, xp, badges, verifiedCount, completedMissions, isVolunteer } = snap.data() ?? {};

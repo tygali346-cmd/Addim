@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useLocale } from '../i18n';
 import { useAuth } from '../context/AuthContext';
-import { doc, updateDoc, collection, addDoc, onSnapshot, query, where, limit, serverTimestamp } from 'firebase/firestore';
 import { sendEmailVerification } from 'firebase/auth';
-import { auth, db } from '../lib/firebase';
+import { auth } from '../lib/firebase';
 import { triggerToast } from '../lib/toast';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -98,16 +97,20 @@ export function ProfilePanel() {
     setAppFeedbackList([]);
     setFeedbackLoadError(false);
     if (!feedbackUserId) return;
-    const ownFeedback = query(
-      collection(db, 'app_feedback'),
-      where('userId', '==', feedbackUserId),
-      limit(30)
-    );
-    return onSnapshot(ownFeedback, (snapshot) => {
-      const list = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
-      list.sort((a: any, b: any) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
-      setAppFeedbackList(list);
-    }, () => setFeedbackLoadError(true));
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    const fail = () => { if (active) setFeedbackLoadError(true); };
+    void import('../lib/firestore').then(({ db, query, collection, where, limit, onSnapshot }) => {
+      if (!active) return;
+      const ownFeedback = query(collection(db, 'app_feedback'), where('userId', '==', feedbackUserId), limit(30));
+      unsubscribe = onSnapshot(ownFeedback, snapshot => {
+        if (!active) return;
+        const list = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+        list.sort((a: any, b: any) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
+        setAppFeedbackList(list);
+      }, fail);
+    }).catch(fail);
+    return () => { active = false; unsubscribe?.(); };
   }, [feedbackUserId]);
 
   const handleSubmitFeedback = async (e: React.FormEvent) => {
@@ -115,6 +118,7 @@ export function ProfilePanel() {
     if (!user || !feedbackComment.trim() || feedbackComment.trim().length > 1000) return;
     setSubmittingFeedback(true);
     try {
+      const { db, addDoc, collection, serverTimestamp } = await import('../lib/firestore');
       await addDoc(collection(db, 'app_feedback'), {
         userId: user.uid,
         userName: (profile?.displayName || user.displayName || tr(tr("Anonim", "Anonymous"), "Anonymous")).slice(0, 120),
@@ -163,6 +167,7 @@ export function ProfilePanel() {
     e.preventDefault();
     setLoading(true);
     try {
+      const { db, doc, updateDoc, serverTimestamp } = await import('../lib/firestore');
       const userRef = doc(db, 'users', user.uid);
       const updates = {
         displayName: displayName.trim(),
@@ -222,6 +227,7 @@ export function ProfilePanel() {
 
     if (user) {
       try {
+        const { db, doc, updateDoc } = await import('../lib/firestore');
         const userRef = doc(db, 'users', user.uid);
         await updateDoc(userRef, {
           xp: newXp,
