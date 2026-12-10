@@ -2097,7 +2097,7 @@ function VolunteerPanel() {
 function VolunteerQuest({ onClose }: { onClose: () => void }) {
   const { tr } = useLocale();
   const [step, setStep] = useState(0);
-  const [answers, setAnswers] = useState<any>({});
+  const stepHeading = useRef<HTMLHeadingElement>(null);
 
   const questions = [
     {
@@ -2153,14 +2153,11 @@ function VolunteerQuest({ onClose }: { onClose: () => void }) {
     { title: tr('Mövcud vaxt', 'Availability'), icon: '💎' }
   ];
 
-  const handleNext = (val: string) => {
-    setAnswers({ ...answers, [questions[step].id]: val });
-    if (step < questions.length - 1) {
-      setStep(step + 1);
-    } else {
-      setStep(step + 1); // Success state
-    }
-  };
+  useEffect(() => {
+    if (step > 0) stepHeading.current?.focus();
+  }, [step]);
+
+  const handleNext = () => setStep(current => Math.min(current + 1, questions.length));
 
   return (
     <ModalFrame label={tr('Könüllülük məşqi', 'Volunteer practice')} onClose={onClose} className="max-w-4xl">
@@ -2211,17 +2208,17 @@ function VolunteerQuest({ onClose }: { onClose: () => void }) {
                    <div className="text-2xl lg:text-3xl font-black opacity-20">0{step + 1}</div>
                    <div className="h-0.5 flex-grow bg-orange/20"></div>
                 </div>
-                <h2 className="font-exo font-bold text-base md:text-xl text-white leading-snug [overflow-wrap:anywhere]">
+                <h2 ref={stepHeading} tabIndex={-1} className="font-exo font-bold text-base md:text-xl text-white leading-snug [overflow-wrap:anywhere]">
                   {questions[step].q}
                 </h2>
                 <div className="space-y-2 max-h-[290px] md:max-h-none overflow-y-auto pr-1">
                   {questions[step].options.map((opt, i) => (
                     <button 
                       key={i}
-                      onClick={() => handleNext(opt.val)}
+                      onClick={handleNext} aria-label={opt.text}
                       className="w-full p-3 md:p-4 bg-white/5 border border-white/5 rounded-2xl flex items-center gap-3 hover:bg-orange/10 hover:border-orange/30 group transition-all text-left"
                     >
-                      <div className="w-10 h-10 bg-white/5 rounded-xl flex items-center justify-center text-xl shrink-0 group-hover:scale-105 transition-transform">{opt.icon}</div>
+                      <div aria-hidden="true" className="w-10 h-10 bg-white/5 rounded-xl flex items-center justify-center text-xl shrink-0 group-hover:scale-105 transition-transform">{opt.icon}</div>
                       <div className="flex-1 min-w-0">
                         <div className="text-xs font-black text-white group-hover:text-orange transition-colors whitespace-normal [overflow-wrap:anywhere]">{opt.text}</div>
                         <div className="text-[8px] md:text-[9px] text-muted-blue mt-0.5 uppercase tracking-widest leading-none">{tr('Seç', 'Select')}</div>
@@ -2242,7 +2239,7 @@ function VolunteerQuest({ onClose }: { onClose: () => void }) {
             <div className="w-32 h-32 bg-orange/20 rounded-full flex items-center justify-center mx-auto mb-10 border-4 border-orange/20">
                <Sparkles className="w-16 h-16 text-orange animate-pulse" />
             </div>
-            <h2 className="font-exo font-black text-5xl text-white">{tr('Məşq bitdi', 'Practice complete')}</h2>
+            <h2 ref={stepHeading} tabIndex={-1} className="font-exo font-black text-3xl sm:text-5xl text-white [overflow-wrap:anywhere]">{tr('Məşq bitdi', 'Practice complete')}</h2>
             <p className="text-xl text-muted-blue max-w-xl mx-auto">
               {tr('Məşq tamamlandı. Heç bir koordinatora müraciət göndərilməyib.', 'Practice completed. No application was sent to a coordinator.')}
             </p>

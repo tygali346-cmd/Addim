@@ -40,6 +40,20 @@ const server=http.createServer(async(req,res)=>{
    await open(t('İstiqamətə bax:','View directions:'));await p.waitForFunction(t=>document.activeElement.textContent.includes(t),{},t('İstiqamət önizləməsi','Directions preview'));
    await fresh();await open(t('Bələdçi','Service guide'));await p.waitForFunction(t=>document.querySelector('main').textContent.includes(t),{},t('Xidmət bələdçisi','Service guide'));await tabTo(t('Təlimata bax','Read guide'));
    await fresh();await open(t('Könüllü','Volunteer'));await p.waitForFunction(t=>document.querySelector('main').textContent.includes(t),{},t('Məşqi aç','Open practice'));await open(t('Məşqi aç','Open practice'));await p.waitForSelector('dialog[open]');await p.keyboard.press('Escape');await p.waitForFunction(()=>!document.querySelector('dialog[open]'));
+   await open(t('Məşqi aç','Open practice'));
+   await p.waitForSelector('dialog[open]');
+   const volunteerSteps = [
+     [t('Sosial dəyişikliyin bir hissəsi olmaq','Contributing to social change'), t('Hansı sahədə','Where do you think')],
+     [t('Fiziki yardım','Practical support'), t('Həftəlik','How much time')],
+     [t('1-3 saat','1–3 hours'), t('Məşq bitdi','Practice complete')],
+   ];
+   for (const [answer, heading] of volunteerSteps) {
+     await open(answer);
+     await p.waitForFunction(heading=>document.activeElement.matches('dialog[open] h2') && document.activeElement.textContent.trim().startsWith(heading),{},heading);
+   }
+   await p.waitForFunction(text=>document.querySelector('dialog[open]').textContent.includes(text),{},t('Heç bir koordinatora müraciət göndərilməyib','No application was sent to a coordinator'));
+   await open(t('Məşqi bağla','Close practice'));
+   await p.waitForSelector('dialog[open]',{hidden:true});
    await fresh();await open(t('İş','Jobs'));await p.waitForFunction(t=>document.querySelector('main').textContent.includes(t),{},t('Vakansiya nümunələri','Sample vacancies'));await open(t('Ətraflı:', 'Details:'));await p.waitForSelector('dialog[open]');await p.keyboard.press('Escape');await p.waitForFunction(()=>!document.querySelector('dialog[open]'));
    console.log(JSON.stringify({locale,map:true,guide:true,volunteer:true,jobs:true}));
  }
