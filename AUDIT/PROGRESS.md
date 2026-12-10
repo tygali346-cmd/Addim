@@ -28,3 +28,5 @@ Plan: preserve the existing map-first preview as the baseline, inventory the app
 - 2026-12-10 UTC — Deferred the Firestore SDK until an account or feature needs it. Verified the guest requests, 7 application checks, local synthetic registration and reset, and repeatable three-pair mobile performance measurements. Added a [field checklist](../PROPOSAL/field-checklist-az.md) for a five-entrance pilot; no sites were field-verified.
 
 - 2026-12-10 04:00 UTC — GitHub Actions run 48461141784 passed for the volunteering focus fix. Tested the user-facing high-contrast switch and its persistence after route reloads, with 20 isolated AZ/EN guest snapshots and zero selected axe violations. OS forced colours and real assistive technology remain unverified.
+
+- 2026-12-10 05:00 UTC — Rebuilt the branch and reran the AZ/EN keyboard journeys and guest handoff checks, including 50 unverified export rows per format. Added a [one-minute AZ/EN demo script](../PROPOSAL/demo-60s.md) tied to the verified guest UI and the entrance pilot, without claims about physical access.
