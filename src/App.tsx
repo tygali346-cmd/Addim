@@ -780,7 +780,7 @@ function AppContent() {
 
       {/* HEADER */}
       <header className="relative z-50 bg-navy/90 border-b border-teal/20 backdrop-blur-md h-auto min-h-16 flex flex-col md:flex-row items-center justify-between px-4 md:px-6 py-3 md:py-0 shrink-0 gap-4">
-        <div className="flex items-center justify-between w-full md:w-auto">
+        <div className="flex flex-wrap items-center justify-between w-full gap-2 md:w-auto md:flex-nowrap">
           <button type="button"
             className="flex min-h-11 items-center gap-2 text-left group cursor-pointer"
             onClick={() => setActivePanel('map')}
@@ -807,7 +807,7 @@ function AppContent() {
             </div>
           </button>
           
-          <div className="md:hidden flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 md:hidden">
             <button type="button" className="a11y-choice" aria-label={tr('EN – English', 'AZ – Azərbaycanca')}
               onClick={() => setLanguage(language === 'az' ? 'en' : 'az')}>{language === 'az' ? 'EN' : 'AZ'}</button>
             <button 
@@ -1000,13 +1000,13 @@ function AppContent() {
                     </div>
                   ) : (
                     <>
-                      <div className="flex items-center justify-between gap-2 mb-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                         <div className="flex items-center gap-2">
                           <span className="w-2 h-2 bg-teal rounded-full animate-pulse"></span>
                           <span className="text-[10px] font-black text-teal uppercase tracking-widest">{tr('ADDIM AI köməkçisi', 'ADDIM AI assistant')}</span>
                         </div>
                         
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             onClick={startLiveVoiceMode}
@@ -1969,12 +1969,12 @@ function GuidePanel() {
         />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {guides.map((g, i) => (
-            <div key={i} className="card flex gap-6 items-start group hover:-translate-y-1 transition-transform">
+            <div key={i} className="card flex gap-3 sm:gap-6 items-start group hover:-translate-y-1 transition-transform">
               <div className="w-14 h-14 rounded-2xl bg-teal/10 border border-teal/20 flex items-center justify-center text-teal group-hover:bg-teal group-hover:text-navy transition-colors">
                 {g.icon}
               </div>
-              <div className="flex-1">
-                <div className="flex justify-between items-center mb-2">
+              <div className="flex-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-2 [overflow-wrap:anywhere]">
                   <h4 className="font-exo font-bold text-lg">{g.title}</h4>
                   <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded ${g.status === 'new' ? 'bg-orange text-navy' : g.status === 'updated' ? 'bg-teal text-navy' : 'bg-white/5 text-muted-blue'}`}>
                     {tr('Nümunə', 'Sample')}
@@ -2058,9 +2058,9 @@ function VolunteerPanel() {
             </p>
             <button 
               onClick={() => setShowQuest(true)}
-              className="px-8 py-4 bg-orange text-navy font-black text-sm uppercase tracking-widest rounded-xl shadow-lg shadow-orange/30 hover:scale-105 transition-all flex items-center gap-3"
+              className="relative max-w-full px-3 py-3 sm:px-8 sm:py-4 bg-orange text-navy font-black text-sm uppercase tracking-wide rounded-xl shadow-lg shadow-orange/30 transition-colors flex items-center gap-2 text-left [overflow-wrap:anywhere]"
             >
-              {tr("Məşqi aç", "Open practice")} <ArrowUpRight className="w-5 h-5" />
+              <span className="min-w-0">{tr("Məşqi aç", "Open practice")}</span> <ArrowUpRight aria-hidden="true" className="w-5 h-5 shrink-0" />
             </button>
           </div>
 
@@ -2212,7 +2212,7 @@ function VolunteerQuest({ onClose }: { onClose: () => void }) {
                    <div className="text-2xl lg:text-3xl font-black opacity-20">0{step + 1}</div>
                    <div className="h-0.5 flex-grow bg-orange/20"></div>
                 </div>
-                <h2 className="font-exo font-bold text-base md:text-xl text-white leading-snug line-clamp-2">
+                <h2 className="font-exo font-bold text-base md:text-xl text-white leading-snug [overflow-wrap:anywhere]">
                   {questions[step].q}
                 </h2>
                 <div className="space-y-2 max-h-[290px] md:max-h-none overflow-y-auto pr-1">
@@ -2224,7 +2224,7 @@ function VolunteerQuest({ onClose }: { onClose: () => void }) {
                     >
                       <div className="w-10 h-10 bg-white/5 rounded-xl flex items-center justify-center text-xl shrink-0 group-hover:scale-105 transition-transform">{opt.icon}</div>
                       <div className="flex-1 min-w-0">
-                        <div className="text-xs font-black text-white group-hover:text-orange transition-colors truncate">{opt.text}</div>
+                        <div className="text-xs font-black text-white group-hover:text-orange transition-colors whitespace-normal [overflow-wrap:anywhere]">{opt.text}</div>
                         <div className="text-[8px] md:text-[9px] text-muted-blue mt-0.5 uppercase tracking-widest leading-none">{tr('Seç', 'Select')}</div>
                       </div>
                       <ChevronRight className="w-4 h-4 text-muted-blue shrink-0 group-hover:text-orange" />

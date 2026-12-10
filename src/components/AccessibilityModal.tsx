@@ -26,9 +26,9 @@ export function AccessibilityModal({ onClose, settings, setSettings }: Accessibi
   ] as const;
   return (
     <ModalFrame label={title} onClose={onClose} className="max-w-lg">
-      <header className="mb-6 flex items-start justify-between gap-4">
+      <header className="mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
         <div>
-          <h2 className="mb-2 flex items-center gap-2 text-xl font-bold"><Accessibility aria-hidden="true" />{title}</h2>
+          <h2 className="mb-2 flex flex-wrap items-center gap-2 text-lg font-bold [overflow-wrap:anywhere]"><Accessibility aria-hidden="true" className="shrink-0" />{title}</h2>
           <p className="text-sm text-muted-blue">{tr('Dəyişikliklər bu cihazda saxlanılır.', 'Changes are saved on this device.')}</p>
         </div>
         <button type="button" autoFocus aria-label={tr('Bağla', 'Close')} onClick={onClose} className="a11y-choice">

@@ -20,7 +20,7 @@ const server=http.createServer(async(req,res)=>{
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r)); const origin='http://127.0.0.1:'+server.address().port;
  const browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
- const suites=process.env.ADDIM_AUDIT_OVERVIEW ? [['overview',['İcmal və köməkçi','Overview and assistant']]] : process.env.ADDIM_AUDIT_TRUST ? ['map','partners','privacy','terms','accessibility','cookies','responsible-ai','changelog'].map(key=>[key,[]]) : [['map',['Xəritə','Accessibility map','Map']],['guide',['Bələdçi','Xidmət bələdçisi','Service guide','Guide']],['volunteer',['Könüllü','Könüllülük','Volunteering','Volunteer']],['jobs',['İş','İş imkanları','Job opportunities','Jobs']],['partners',['Tərəfdaşlar','Partners and funders','Partners']]];
+ const suites=process.env.ADDIM_AUDIT_OVERVIEW ? [['overview',['İcmal və köməkçi','Overview and assistant']]] : process.env.ADDIM_AUDIT_TRUST ? ['map','partners','privacy','terms','accessibility','cookies','responsible-ai','changelog'].map(key=>[key,[]]) : [['map',['Xəritə','Accessibility map','Map']],['guide',['Bələdçi','Xidmət bələdçisi','Service guide','Guide']],['volunteer',['Könüllü','Könüllülük','Volunteering','Volunteer']],['jobs',['İş','İş imkanları','Job opportunities','Jobs']],['partners',[]]];
  const records=[];
  if (!process.env.ADDIM_KEYBOARD_ONLY) for (const locale of ['az','en']) {
   for (const width of [390,1440]) {
@@ -31,7 +31,7 @@ const server=http.createServer(async(req,res)=>{
     await p.goto(entry,{waitUntil:'domcontentloaded'});await p.waitForSelector('main h1',{timeout:8000});
     if(s!=='map'&&names.length){
       const matched=await p.evaluate(names=>{const x=[...document.querySelectorAll('nav button')].find(b=>names.includes(b.textContent.trim()));if(!x)return false;x.click();return true;},names);
-      if(!matched){records.push({locale,width,s,missingNavigation:true});continue;}
+      if(!matched){throw new Error('No navigation for '+locale+' '+s);}
       await new Promise(r=>setTimeout(r,550));
     }
     await p.addScriptTag({path:axe});
