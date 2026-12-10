@@ -30,3 +30,7 @@ A wider 390 px keyboard-only guest smoke pass also succeeded in AZ and EN: reach
 The isolated guest handoff smoke (`node scripts/audit-guest-handoff.cjs dist`, same tools and variables) verifies privacy-page AZ/EN switching and persistence after reload, the sign-in and sign-up UI including Escape dismissal in both languages, and the export buttons' actual blobs (50 fixture rows in both CSV and GeoJSON, unverified status on every row). It does not submit credentials, send recovery email, call a provider, or verify staging sign-in. External requests remain blocked.
 
 The completed volunteering flow now moves focus to the next question or completion heading. The keyboard runner answers all three questions in both languages, verifies each focus move and the “no application sent” notice, and closes using the completion button. It also checks Escape before starting. This is a local exercise, not a volunteer application.
+
+### High-contrast guest checks
+
+Run the isolated browser audit with `ADDIM_AUDIT_HIGH_CONTRAST=1`. The runner opens the settings UI, selects High contrast, and checks that the setting stays on after loading each route. All 20 snapshots (map, guide, volunteering, jobs and partners, AZ/EN at 390/1440 CSS px) showed zero violations under the selected axe tags and no page overflow. This is the in-app mode, not Windows forced colours, a complete manual contrast review or screen-reader certification.

@@ -26,6 +26,18 @@ const server=http.createServer(async(req,res)=>{
   for (const width of [390,1440]) {
    const p=await browser.newPage();await p.setViewport({width,height:850});await p.setRequestInterception(true);
    p.on('request',r=>r.url().startsWith(origin+'/')||r.url().startsWith('data:')?r.continue():r.abort());
+   if (process.env.ADDIM_AUDIT_HIGH_CONTRAST) {
+    await p.goto(origin+(locale==='en'?'/en/':'/'));
+    await p.waitForSelector('main h1');
+    const label=locale==='az'?'Əlçatanlıq ayarları':'Accessibility settings';
+    const button=await p.evaluateHandle(label=>[...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===label&&b.offsetWidth),label);
+    await button.asElement().click();
+    await p.waitForSelector('dialog[open]');
+    await p.evaluate(locale=>[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent===(locale==='az'?'Yüksək':'High')).click(),locale);
+    await p.waitForSelector('html.high-contrast');
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('dialog[open]',{hidden:true});
+   }
    for(const [s,names] of suites){
     const entry=origin+(locale==='en'?'/en/':'/')+(names.length?'':'?page='+s);
     await p.goto(entry,{waitUntil:'domcontentloaded'});await p.waitForSelector('main h1',{timeout:8000});
@@ -34,6 +46,7 @@ const server=http.createServer(async(req,res)=>{
       if(!matched){throw new Error('No navigation for '+locale+' '+s);}
       await new Promise(r=>setTimeout(r,550));
     }
+    if (process.env.ADDIM_AUDIT_HIGH_CONTRAST && !(await p.$('html.high-contrast'))) throw new Error('High contrast preference was lost after navigation: '+locale+' '+s);
     await p.addScriptTag({path:axe});
     const a=await p.evaluate(async()=>{const result=await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}});return {lang:document.documentElement.lang,heading:document.querySelector('main h1, main h2')?.textContent,overflow:document.documentElement.scrollWidth>innerWidth,violations:result.violations.map(v=>({id:v.id,impact:v.impact,n:v.nodes.length,example:v.nodes.slice(0,3).map(n=>({t:n.target,d:n.failureSummary?.slice(0,280)}))}))};});
     records.push({locale,width,s,...a});console.log(JSON.stringify(records.at(-1)));
@@ -69,4 +82,5 @@ const server=http.createServer(async(req,res)=>{
    console.log(JSON.stringify({locale,keyboard:{skip,skipLands,stayedInDialog,escapeAndFocusRestore:true}}));
  }
  await browser.close();server.close();
+ if (process.env.ADDIM_AUDIT_HIGH_CONTRAST && records.some(r=>r.violations.length||r.overflow)) throw new Error('High contrast audit: violations or page overflow detected.');
 })().catch(e=>{console.error(e.message);process.exit(1)});
