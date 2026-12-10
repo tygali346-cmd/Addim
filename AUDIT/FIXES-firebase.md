@@ -40,3 +40,11 @@ The shared AZ/EN setting localizes sign-in, sign-up, account errors, password re
 5. In Firebase Console → Authentication, verify authorized test and canonical domains, approved email templates, password policy and email-enumeration protection; configure actual provider-managed MFA for staff before production. Do not describe email confirmation as MFA. Confirm that owners, reviewers and guests have the intended affordances on mobile and desktop.
 
 Primary documentation: [Firebase App Check for web with reCAPTCHA Enterprise](https://firebase.google.com/docs/app-check/web/recaptcha-enterprise-provider).
+
+## Local account journey (10 December)
+
+A disposable checkout was configured to use only Firebase Auth and Firestore emulators on loopback under `demo-addim`. A 390 px Chromium smoke verified email/password registration, creation and display of each of two synthetic profiles in consecutive sessions, generation of an email-verification action, and a password reset followed by successful sign-in with the replacement password. The browser was blocked from reaching outside services. Emulator action codes were not persisted in the repository; no real email was sent. The separate corrected-policy test suite covers owner/non-owner reads.
+
+To repeat, use a throwaway checkout with the checked-in rules, add a loopback Auth emulator on port 9099 to its Firebase config, and make the throwaway SDK initializer use `projectId: 'demo-addim'`, a dummy API key, `connectAuthEmulator` at `127.0.0.1:9099` and `connectFirestoreEmulator` on port 8080 immediately after initialization. Keep App Check off and use the default emulator database. Build that copy, then run `node scripts/audit-local-accounts.cjs /path/to/fixture/dist` inside the Firebase CLI’s `emulators:exec --only auth,firestore --project demo-addim` process. Use the same Chrome and Puppeteer settings as the other browser checks. Never publish this fixture build.
+
+Real email delivery, Google OAuth, App Check, hosted headers and real staging rules still require a separate Firebase staging project and approved reviewer access. See the [owner sequence](OWNER-ACTIONS.md).
